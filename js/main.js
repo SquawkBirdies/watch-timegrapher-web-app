@@ -19,7 +19,7 @@ import { encodeWav } from './audio/wav.js';
 import { POSITION_ICONS } from './ui/position-icons.js';
 import { POSITIONS, positionName, readiness, takeReading, withReading, nextPosition, summarise, describeReading, describeSummary, positionStep, soundsWaiting, isUncertain, emptyLog, isPosition } from './ui/positions.js';
 import { repositoryUrl, showVersion } from './version.js';
-import { loadSettings, saveSettings, clean, loadLog, saveLog, BEAT_RATES, AVERAGING_CHOICES, SAVE_MINUTES, DIALOG_SETTINGS, withDialogDefaults, liftAngleOf } from './store.js';
+import { loadSettings, saveSettings, clean, loadLog, saveLog, BEAT_RATES, AVERAGING_CHOICES, SAVE_MINUTES, DIALOG_SETTINGS, withDialogDefaults, liftAngleOf, settingsChange } from './store.js';
 
 /**
  * @typedef {import('./audio/file-source.js').Recording} Recording
@@ -273,7 +273,11 @@ async function loadDemo(demo, id) {
   return recording;
 }
 
-async function start() {
+/**
+ * @param {boolean} [fromSettings] measure a demo or the simulator with the escapement and lift
+ *   angle of the settings, not its own: Reset to defaults starting a run again
+ */
+async function start(fromSettings = false) {
   stopPlayer();
   stopLive();
   const id = ++sessionId;
@@ -294,7 +298,7 @@ async function start() {
       // The simulated watch has an escapement and a lift angle of its own, and is measured with
       // them, as a demo is, so that the amplitude read is the amplitude set on its slider; a
       // change in Settings during the run takes over, as it would for a real watch.
-      const escapement = /** @type {Escapement} */ (ui.simEscapement.value === 'coaxial' ? 'coaxial' : 'lever');
+      const own = /** @type {Escapement} */ (ui.simEscapement.value === 'coaxial' ? 'coaxial' : 'lever');
       const watch = {
         bph: Number(ui.simBph.value),
         rate: Number(ui.simRate.value),
@@ -305,9 +309,9 @@ async function start() {
         liftAngle: simulatorLift,
         seed: Math.floor(Math.random() * 2 ** 31),
       };
-      simulator = escapement === 'coaxial' ? new BalanceStream(watch) : new WatchStream(watch);
+      simulator = own === 'coaxial' ? new BalanceStream(watch) : new WatchStream(watch);
       source = simulator;
-      next = newRun('simulator', 'Simulator', null, simulator.sampleRate, escapement, simulatorLift);
+      next = newRun('simulator', 'Simulator', null, simulator.sampleRate, fromSettings ? settings.escapement : own, fromSettings ? settings.liftAngle : simulatorLift);
       next.running = true;
     } else {
       simulator = null;
@@ -320,9 +324,11 @@ async function start() {
       if (kind === 'demo') {
         const demo = DEMOS.find((d) => d.id === demoId) || DEMOS[0];
         // The demo watch's escapement and lift angle are known, whatever the settings for the
-        // user's own watch.
-        escapement = demo.escapement;
-        liftAngle = demo.liftAngle;
+        // user's own watch, unless Reset to defaults is starting it again.
+        if (!fromSettings) {
+          escapement = demo.escapement;
+          liftAngle = demo.liftAngle;
+        }
         loading = 'Downloading';
         run = newRun('demo', demo.name, null, 48000, escapement, liftAngle);
         schedule();
@@ -635,10 +641,11 @@ function stop(finish = false) {
 }
 
 /** Start again with the same source, for settings the pipeline cannot change while running. */
-function restart() {
+/** @param {boolean} [fromSettings] as for `start` */
+function restart(fromSettings = false) {
   if (!run || !run.running) return;
   if (run.kind === 'microphone') restartMicrophone();
-  else start();
+  else start(fromSettings);
 }
 
 // ---- Drawing -------------------------------------------------------------------------------
@@ -1211,7 +1218,12 @@ function showSettings() {
   ui.settingsRestart.hidden = !(run && run.running);
 }
 
-ui.settingsForm.addEventListener('change', () => {
+/**
+ * Take the values in the Settings dialog, keep them and apply them to the run (`settingsChange`
+ * in js/store.js says how).
+ * @param {boolean} reset the values are Reset to defaults
+ */
+function applySettings(reset) {
   const before = settings;
   const values = Object.fromEntries(new FormData(ui.settingsForm));
   // An empty or out-of-range lift angle keeps the previous value.
@@ -1221,37 +1233,40 @@ ui.settingsForm.addEventListener('change', () => {
   saveSettings(settings);
   // The theme changes at once; the charts are drawn again with its colours below.
   if (settings.theme !== before.theme) applyTheme(settings.theme);
+  const change = settingsChange(before, settings, run, reset);
   // A lift angle set now is the one meant from here on: it replaces a demo's or the simulator's
   // own while it runs, and it is what the line under the readings shows once a run is over. The
   // simulated watch keeps its own, so its amplitude then reads wrong by the ratio of the two, as
   // a real watch's does.
-  if (run && settings.liftAngle !== before.liftAngle) run.liftAngle = settings.liftAngle;
-  if (run && !run.running && (settings.liftAngle !== before.liftAngle || settings.escapement !== before.escapement)) run.changedAfter = true;
-  if (settings.bph !== before.bph || settings.humHz !== before.humHz) {
-    restart();
+  if (run && change.liftAngle !== null) run.liftAngle = change.liftAngle;
+  if (run && change.changedAfter) run.changedAfter = true;
+  if (change.restart) {
+    restart(change.fromSettings);
   } else if (run && run.running) {
     /** @type {{averagingSeconds?: number, escapement?: Escapement, liftAngle?: number, sensitivity?: Sensitivity}} */
     const changes = {};
-    if (settings.averagingSeconds !== before.averagingSeconds) changes.averagingSeconds = settings.averagingSeconds;
-    if (settings.sensitivity !== before.sensitivity) changes.sensitivity = settings.sensitivity;
+    if (change.averagingSeconds !== null) changes.averagingSeconds = change.averagingSeconds;
+    if (change.sensitivity !== null) changes.sensitivity = change.sensitivity;
     // The sounds inside the beats are read again with the new lift angle.
-    if (settings.liftAngle !== before.liftAngle) changes.liftAngle = settings.liftAngle;
-    if (settings.escapement !== before.escapement) {
-      changes.escapement = settings.escapement;
-      run.escapement = settings.escapement;
+    if (change.liftAngle !== null) changes.liftAngle = change.liftAngle;
+    if (change.escapement !== null) {
+      changes.escapement = change.escapement;
+      run.escapement = change.escapement;
     }
     worker.postMessage({ type: 'settings', changes });
   }
   schedule();
-});
+}
+ui.settingsForm.addEventListener('change', () => applySettings(false));
 // Reset to defaults puts this dialog's settings back as a first visit has them, and applies them
-// as any change in the dialog is applied: a new beat rate or mains frequency restarts the
-// measurement. The settings kept elsewhere (the microphone, the mode) stay.
+// all: a new beat rate or mains frequency restarts the measurement, and a running demo or
+// simulator takes the escapement and lift angle too, whatever they were. The settings kept
+// elsewhere (the microphone, the mode) stay.
 $('settings-reset').addEventListener('click', () => {
   const reset = withDialogDefaults(settings);
   const f = ui.settingsForm.elements;
   for (const name of DIALOG_SETTINGS) /** @type {HTMLInputElement} */ (f.namedItem(name)).value = String(reset[name]);
-  ui.settingsForm.dispatchEvent(new Event('change'));
+  applySettings(true);
 });
 ui.settingsForm.addEventListener('submit', () => {
   // Show the lift angle as it was kept, in case the typed value was out of range.

@@ -942,6 +942,16 @@ Lawrence ran these on his iPhone with the site as merged from pull request 60, i
   that commit, once GitHub Pages' 10-minute cache had passed. Five minutes after the merge the
   timegrapher still showed the old version and the audio diagnostic had lost its line, its new code
   having met an old file it needs ([Hosting](#hosting)).
+- **After pull request 63,** on 28 November, at "Version 069552b": choosing Co-axial on the
+  Simulator tab put in 36° and Swiss lever 52°. The co-axial at 21,600 vph showed both readings
+  about 45 s in. A lift angle of 40° set in Settings during the run blanked the readings for about
+  a second and took the amplitude from 269° to 299°, without starting again; set on the Simulator
+  tab instead, it started the run again, as meant. Settings' escapement took over the line under
+  the readings, and starting the simulator again brought back its own co-axial and 36°. The tab's
+  lift angle and escapement started it again, the Swiss lever at 52°. At 320° the co-axial showed
+  "check the lift angle" for both readings (issue 39). Reset to defaults during the co-axial run
+  took 52° but left the run co-axial, Settings already saying Swiss lever: changed since, so that
+  Reset applies every setting to the run.
 
 ## Live microphone
 
@@ -1184,8 +1194,14 @@ speed or faster. A switch above the readings chooses continuous measuring or the
 averaging window, amplitude and beat error sensitivity, theme), the chosen microphone, the mode, the
 six-position log and whether the magnetism notice has been read are kept on the device. Reset to
 defaults, beside Done, sets the Settings dialog's own settings back as a first visit has them and
-applies them at once, as any change there is applied: a new beat rate or mains frequency restarts
-the measurement. It asks no question first. The microphone, the mode and the log stay. The line
+applies them at once: a new beat rate or mains frequency restarts the measurement, and a demo or the
+simulator running with its own escapement and lift angle takes the dialog's, even where Reset leaves
+them as they were (decided on 28 November). The Omega demo or the simulator's co-axial is then
+measured as a Swiss lever at 52°, and shows "check the lift angle" for both readings within a few
+seconds; a run Reset starts again is measured with them too. Until then Reset applied only what it
+changed, so that on the iPhone a co-axial simulator run, with Settings already at Swiss lever, took
+52° and stayed co-axial. A stopped run still takes only what Reset changes, since its readings were
+made with its own. It asks no question first. The microphone, the mode and the log stay. The line
 under the readings gives the beat rate, the escapement and lift angle the readings are made with,
 and the rate's window: for example "21,600 vph · co-axial · lift 36° · 20 s window".
 
