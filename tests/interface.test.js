@@ -15,7 +15,7 @@ import { Player } from '../js/audio/player.js';
 import { Measurement, traceRange, ticks, formatRate, formatMs, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, soundsInWords, whyWords, liftHint, beatName, shiftEvent, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS, COAXIAL_LIFT_LIMIT, readingsLine, stateText, irregularWarning } from '../js/ui/model.js';
 import { FIRST_READING_SECONDS } from '../js/dsp/soundstage.js';
 import { tickByGap, tickByLift, NAME_SD } from '../js/dsp/names.js';
-import { clean, DEFAULTS, SETTINGS_KEY, DIALOG_SETTINGS, withDialogDefaults } from '../js/store.js';
+import { clean, DEFAULTS, SETTINGS_KEY, DIALOG_SETTINGS, withDialogDefaults, settingsChange } from '../js/store.js';
 import { stream } from './helpers/stream.js';
 import { readiness } from '../js/ui/positions.js';
 
@@ -668,6 +668,48 @@ test('Reset to defaults sets back every setting the Settings dialog shows, and o
   const mine = clean({ bph: 21600, escapement: 'coaxial', liftAngle: 36, humHz: 50, averagingSeconds: 40, sensitivity: 'high', theme: 'dark', microphoneId: 'usb', magnetNoticeSeen: true, saveMinutes: 5, mode: 'positions' });
   assert.deepEqual(withDialogDefaults(mine), { ...DEFAULTS, microphoneId: 'usb', magnetNoticeSeen: true, saveMinutes: 5, mode: 'positions' });
   assert.deepEqual(withDialogDefaults(DEFAULTS), DEFAULTS);
+});
+
+test('a change in Settings takes over from a demo\'s or the simulator\'s own escapement and lift angle, and Reset to defaults applies them all to a running run', () => {
+  /** @type {{running: boolean, escapement: 'lever'|'coaxial', liftAngle: number}} */
+  const coaxial = { running: true, escapement: 'coaxial', liftAngle: 36 };
+  // A lift angle set while the simulator's co-axial runs: the run takes it, and is not started
+  // again; its escapement stays its own.
+  const lift = settingsChange(DEFAULTS, { ...DEFAULTS, liftAngle: 40 }, coaxial);
+  assert.deepEqual(lift, { restart: false, fromSettings: false, escapement: null, liftAngle: 40, averagingSeconds: null, sensitivity: null, changedAfter: false });
+  // Lawrence's phone, 28 November: Reset to defaults with the dialog at Swiss lever and 40
+  // degrees, during that run. Applying only what changed took the lift angle and left the run
+  // co-axial; Reset now gives the run both.
+  const mine = { ...DEFAULTS, liftAngle: 40 };
+  const atForty = { ...coaxial, liftAngle: 40 };
+  const asChange = settingsChange(mine, withDialogDefaults(mine), atForty);
+  assert.equal(asChange.escapement, null, 'as a plain change, the escapement was not changed');
+  const reset = settingsChange(mine, withDialogDefaults(mine), atForty, true);
+  assert.equal(reset.escapement, 'lever');
+  assert.equal(reset.liftAngle, 52);
+  assert.equal(reset.restart, false);
+  // With the dialog already at its defaults, Reset still brings a demo's co-axial at 36 degrees
+  // to the settings, and changes nothing for a run that already matches them.
+  const omega = settingsChange(DEFAULTS, withDialogDefaults(DEFAULTS), coaxial, true);
+  assert.equal(omega.escapement, 'lever');
+  assert.equal(omega.liftAngle, 52);
+  const matching = settingsChange(DEFAULTS, withDialogDefaults(DEFAULTS), { running: true, escapement: 'lever', liftAngle: 52 }, true);
+  assert.equal(matching.escapement, null);
+  assert.equal(matching.liftAngle, null);
+  // A Reset that changes the beat rate starts the run again, measured with the settings'
+  // escapement and lift angle; a plain change of the beat rate starts it with its own.
+  const beatRate = { ...DEFAULTS, bph: 21600 };
+  assert.deepEqual([settingsChange(beatRate, withDialogDefaults(beatRate), coaxial, true)].map((c) => [c.restart, c.fromSettings]), [[true, true]]);
+  assert.deepEqual([settingsChange(beatRate, DEFAULTS, coaxial)].map((c) => [c.restart, c.fromSettings]), [[true, false]]);
+  // A stopped run takes from Reset only what it changes, as from any change: its readings were
+  // made with its own escapement and lift angle.
+  const stopped = { ...coaxial, running: false };
+  const afterStop = settingsChange(mine, withDialogDefaults(mine), stopped, true);
+  assert.deepEqual([afterStop.escapement, afterStop.liftAngle, afterStop.changedAfter, afterStop.fromSettings], [null, 52, true, false]);
+  assert.equal(settingsChange(DEFAULTS, withDialogDefaults(DEFAULTS), stopped, true).changedAfter, false);
+  // The window and the sensitivity go to the pipeline either way.
+  const window = settingsChange(DEFAULTS, { ...DEFAULTS, averagingSeconds: 40, sensitivity: 'high' }, coaxial);
+  assert.deepEqual([window.averagingSeconds, window.sensitivity, window.restart], [40, 'high', false]);
 });
 
 test('the line under the readings gives the beat rate, the escapement, the lift angle and the window', () => {

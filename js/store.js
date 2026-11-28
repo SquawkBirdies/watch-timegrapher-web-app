@@ -79,6 +79,52 @@ export function withDialogDefaults(settings) {
   return clean(out);
 }
 
+/**
+ * What a run takes from a change made in the Settings dialog.
+ * @typedef {Object} SettingsChange
+ * @property {boolean} restart start the run again: the beat rate or the mains frequency changed
+ * @property {boolean} fromSettings when starting again, measure with the escapement and lift
+ *   angle of the settings rather than a demo's or the simulator's own
+ * @property {import('./dsp/estimate.js').Escapement|null} escapement the escapement the running
+ *   run now takes, or null when it keeps its own
+ * @property {number|null} liftAngle the lift angle the run now takes, or null when it keeps its own
+ * @property {number|null} averagingSeconds the new averaging window, or null
+ * @property {Sensitivity|null} sensitivity the new sensitivity, or null
+ * @property {boolean} changedAfter a stopped run's escapement or lift angle was changed in
+ *   Settings, so that the note on lift angles now speaks of the settings
+ */
+
+/**
+ * What a change made in the Settings dialog does to the run. A new beat rate or mains frequency
+ * starts it again. Otherwise the averaging window and the sensitivity go to the pipeline, and an
+ * escapement or lift angle that was changed takes over from the run's own, which a demo or the
+ * simulator brings (decided on 27 November 2026). Reset to defaults applies every one of them to
+ * a running run, also those it leaves as they were, so that the run then matches the dialog,
+ * and a run it starts again is measured with the dialog's too (option B, decided by Lawrence Fan
+ * on 28 November 2026). Until then Reset applied only what it changed, so that on his phone a
+ * co-axial simulator run with the dialog already at Swiss lever took the default lift angle and
+ * kept its co-axial escapement. A stopped run takes from Reset only what it changes.
+ * @param {Settings} before
+ * @param {Settings} after
+ * @param {{running: boolean, escapement: import('./dsp/estimate.js').Escapement, liftAngle: number}|null} run
+ * @param {boolean} [reset] the change is Reset to defaults
+ * @returns {SettingsChange}
+ */
+export function settingsChange(before, after, run, reset = false) {
+  const all = reset && !!run && run.running;
+  const lift = after.liftAngle !== before.liftAngle || (all && !!run && run.liftAngle !== after.liftAngle);
+  const escapement = after.escapement !== before.escapement || (all && !!run && run.escapement !== after.escapement);
+  return {
+    restart: after.bph !== before.bph || after.humHz !== before.humHz,
+    fromSettings: all,
+    escapement: run && run.running && escapement ? after.escapement : null,
+    liftAngle: run && lift ? after.liftAngle : null,
+    averagingSeconds: after.averagingSeconds !== before.averagingSeconds ? after.averagingSeconds : null,
+    sensitivity: after.sensitivity !== before.sensitivity ? after.sensitivity : null,
+    changedAfter: !!run && !run.running && (after.liftAngle !== before.liftAngle || after.escapement !== before.escapement),
+  };
+}
+
 export const SETTINGS_KEY = 'timegrapher.settings.v1';
 const LOG_KEY = 'timegrapher.positions.v1';
 
