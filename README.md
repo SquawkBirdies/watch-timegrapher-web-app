@@ -679,7 +679,7 @@ co-axial at 36° with +8 s/day and 0.40 ms set, for 120 s (seed 1):
 
 Each figure is the run's last reading; "from" is when both were first shown. The 320° column is
 as since pull request 65: before it, all four runs showed neither reading, mostly with "check the
-lift angle" (issue 39). Four more seeds at 21,600 vph and 320° all ended on both, at 0.33 to 0.47
+lift angle" (issue 39). Four more seeds at 21,600 vph and 320° all ended on both, at 0.33 to 0.46
 ms and 319.0° to 321.0°, first at 44 to 89 s. At 160° the same four beat rates read 159.8° to
 160.2° and 0.39 to 0.41 ms, before and after; at 153° and 21,600 vph, 152.9° and 0.44 ms from 54 s,
 where before it showed nothing. At 21,600 vph and 270°,
