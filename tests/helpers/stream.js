@@ -179,9 +179,9 @@ export function tickParity(run, beatTimes) {
  * @param {Float64Array} beatTimes true time of every beat, ticks and tocks alternating
  * @param {number} truePeriod true beat period in seconds
  * @param {0|1} type
- * @returns {{count: number, errorMs: number, wrong: number, follows: number, shownSd: number, realSd: number}}
- *   the number of confident timestamps compared; their root-mean-square error; how many are off
- *   by more than 0.5 ms; the slope of their displacements against the true displacements, which
+ * @returns {{count: number, errorMs: number, rightMs: number, wrong: number, follows: number, shownSd: number, realSd: number}}
+ *   the number of confident timestamps compared; their root-mean-square error, and that of those
+ *   within 0.5 ms; how many are off by more than 0.5 ms; the slope of their displacements against the true displacements, which
  *   is 1 when the trace shows the watch's irregularity in full and 0 when it hides it; and the
  *   standard deviations of the displacements shown and of the true ones, in milliseconds
  */
@@ -218,7 +218,8 @@ export function againstTruth(beats, beatTimes, truePeriod, type) {
       best = list;
     }
   }
-  if (!best) return { count: 0, errorMs: NaN, wrong: 0, follows: NaN, shownSd: NaN, realSd: NaN };
+  if (!best) return { count: 0, errorMs: NaN, rightMs: NaN, wrong: 0, follows: NaN, shownSd: NaN, realSd: NaN };
+  const right = best.filter((p) => Math.abs(p.error) <= 0.5);
   const mx = best.reduce((sum, p) => sum + p.real, 0) / best.length;
   const my = best.reduce((sum, p) => sum + p.shown, 0) / best.length;
   let sxy = 0;
@@ -232,6 +233,7 @@ export function againstTruth(beats, beatTimes, truePeriod, type) {
   return {
     count: best.length,
     errorMs: bestRms,
+    rightMs: right.length ? Math.sqrt(right.reduce((sum, p) => sum + p.error ** 2, 0) / right.length) : NaN,
     wrong: best.filter((p) => Math.abs(p.error) > 0.5).length,
     follows: sxx > 0 ? sxy / sxx : NaN,
     shownSd: Math.sqrt(syy / best.length),

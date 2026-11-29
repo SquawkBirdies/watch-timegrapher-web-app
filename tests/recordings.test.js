@@ -7,13 +7,16 @@
 // captures give a beat error from the unlocks and an amplitude, the Voice Memos recordings none.
 // The Omega's capture is read so in real time too; the ETA's 30 s are too short for that.
 // Each capture is also run from a later start, to see that the same beat is named the tick
-// whichever beat the lock begins on.
+// whichever beat the lock begins on. The last two tests join the Omega's capture to the no-watch
+// capture, as when the phone is lifted off the watch, with and without handling knocks.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 import { readWav } from './helpers/wav.js';
+import { Pipeline } from '../js/dsp/pipeline.js';
+import { seededRandom } from '../js/audio/simulator.js';
 import { analyze } from '../js/dsp/offline.js';
 import { DEFAULT_BANDS } from '../js/dsp/filterbank.js';
 import { medianZ } from '../js/dsp/timing.js';
@@ -483,4 +486,97 @@ test('ETA 2836-2, Safari capture, whole: 0.27 +- 0.03 ms from its unlocks and 26
   // read apart from one another all the same (issue 1 of the co-axial investigation, open).
   assert.equal(s.lining.state, 'steady');
   assert.equal(s.lining.blocks, 2);
+});
+
+/** The Omega's capture and the no-watch capture, read once for the lift-away runs. */
+let liftAwayAudio = /** @type {{watch: Float32Array, room: Float32Array, sampleRate: number}|null} */ (null);
+
+/**
+ * The phone lifted off the Omega: its Safari capture up to `cut` seconds, then 25 s of the
+ * no-watch capture, with handling knocks added after the cut at random times, `perSecond` of them
+ * a second on average. Each knock is 6 ms of noise decaying with a time constant of 1.2 ms, at
+ * 0.3 to 1 times the loudest sample of the watch's audio, which is about 18 dB above its beats;
+ * Lawrence's phone showed knocks 17 dB above the watch on 27 November 2026 (issue 38). The audio
+ * is streamed as the app does, and the run gives how many seconds after the cut the rate went to
+ * a dash, and how far the rate shown until then moved from the last reading before the cut.
+ * @param {number} cut
+ * @param {number} perSecond
+ * @param {import('../js/dsp/pipeline.js').PipelineOptions} [options]
+ * @returns {{dash: number|null, moved: number, reason: string|null}}
+ */
+function liftAway(cut, perSecond, options = {}) {
+  if (!liftAwayAudio) {
+    const watch = safariCapture('omega-3861-safari.wav');
+    // The no-watch capture was saved with one channel.
+    const room = readWav(fixture('no-watch-safari.wav'));
+    assert.equal(room.sampleRate, watch.sampleRate);
+    liftAwayAudio = { watch: watch.channels[0], room: room.channels[0], sampleRate: watch.sampleRate };
+  }
+  const { watch, room, sampleRate: fs } = liftAwayAudio;
+  const before = watch.subarray(0, cut * fs);
+  const after = Float32Array.from(room.subarray(0, 25 * fs));
+  let peak = 0;
+  for (const v of before) peak = Math.max(peak, Math.abs(v));
+  const rand = seededRandom(1);
+  for (let t = 0; perSecond > 0; ) {
+    t += -Math.log(1 - rand()) / perSecond;
+    if (t >= 25) break;
+    const at = Math.round(t * fs);
+    const size = peak * (0.3 + 0.7 * rand());
+    for (let i = 0; i < Math.round(0.006 * fs) && at + i < after.length; i++) after[at + i] += size * (2 * rand() - 1) * Math.exp(-i / (0.0012 * fs));
+  }
+  const audio = new Float32Array(before.length + after.length);
+  audio.set(before, 0);
+  audio.set(after, before.length);
+  const pipeline = new Pipeline(fs, 1, options);
+  /** @type {number|null} */
+  let atCut = null;
+  /** @type {number|null} */
+  let dash = null;
+  /** @type {string|null} */
+  let reason = null;
+  let moved = 0;
+  for (let i = 0; i < audio.length && dash === null; i += 4096) {
+    for (const e of pipeline.push([audio.subarray(i, i + 4096)])) {
+      if (dash !== null) break;
+      if (e.type === 'status' && e.state === 'listening' && e.t > cut) {
+        dash = e.t - cut;
+        reason = e.reason;
+      }
+      if (e.type !== 'readings') continue;
+      if (e.t <= cut) atCut = e.rate;
+      else if (e.rate === null) dash = e.t - cut;
+      else if (atCut !== null) moved = Math.max(moved, Math.abs(e.rate - atCut));
+    }
+  }
+  return { dash, moved, reason };
+}
+
+test('lifted off the Omega amid handling knocks, its rate goes to a dash 5 s later and barely moves until then; before, the knocks held the lock for 20 s and moved the rate', () => {
+  // Cut at 40 s, just after a repeat analysis, so that the next one is 20 s away; ten knocks a
+  // second. The knocks do not sound like the watch's beats, and none is taken for one.
+  const now = liftAway(40, 10);
+  assert.ok(now.dash !== null && now.dash <= 5.5, `the rate went to a dash ${now.dash} s after`);
+  assert.equal(now.reason, 'no trusted beat for several seconds');
+  assert.ok(now.moved < 0.5, `the rate moved by ${now.moved.toFixed(2)} s/day`);
+  // Before 29 November 2026 the knocks that the tracker refused widened its gate, it then
+  // trusted the rest, and the lock lasted until the repeat analysis found no beat.
+  const before = liftAway(40, 10, { matchShape: false, clockFromBeats: false });
+  assert.ok(before.dash !== null && before.dash >= 15, `before: a dash ${before.dash} s after`);
+  assert.equal(before.reason, 'the repeat analysis found no beat');
+  assert.ok(before.moved > 2, `before: the rate moved by ${before.moved.toFixed(2)} s/day`);
+});
+
+test('lifted off the Omega in a quiet room just before a repeat analysis, its rate goes to a dash 5 s later; before, that analysis kept it 10 s', () => {
+  // Cut at 55 s: the repeat analysis at 60 s still finds the watch in the 35 s of it that its
+  // audio holds. It no longer vouches for the 5 s since, and the room's noise is not taken for
+  // the watch's beats; either is enough.
+  const now = liftAway(55, 0);
+  assert.ok(now.dash !== null && now.dash <= 5.5, `the rate went to a dash ${now.dash} s after`);
+  const clockOnly = liftAway(55, 0, { matchShape: false });
+  assert.ok(clockOnly.dash !== null && clockOnly.dash <= 6, `without the shape check: a dash ${clockOnly.dash} s after`);
+  // Before 29 November 2026 a few of the room's sounds were trusted, and the analysis restarted
+  // the clock for a lost lock at the end of its audio.
+  const before = liftAway(55, 0, { matchShape: false, clockFromBeats: false });
+  assert.ok(before.dash !== null && before.dash >= 9, `before: a dash ${before.dash} s after`);
 });

@@ -32,7 +32,7 @@ import { FilterBank } from './filterbank.js';
 import { Cleanup } from './cleanup.js';
 import { acquireFast } from './acquire.js';
 import { analyzeRows } from './offline.js';
-import { buildWeights, correlateAt, pickPeak, pickPeakNear, pickPeaks, matchedFilter, averageCycles, NEAR_MS, LAG_MS } from './timing.js';
+import { buildWeights, correlateAt, addSegment, shapeMatch, pickPeak, pickPeakNear, pickPeaks, matchedFilter, averageCycles, NEAR_MS, LAG_MS } from './timing.js';
 import { summarize, halfwayBeat } from './estimate.js';
 import { SCATTER_LIMIT_MS } from './irregular.js';
 import { BeatTracker } from './tracker.js';
@@ -80,6 +80,12 @@ import { tickByGap, tickByLift } from './names.js';
  * @property {boolean} [followSteps] false keeps their stretch of beats through a change of the
  *   watch, as before 27 November 2026, so that a reading mixes old and new beats until the old
  *   have left it
+ * @property {boolean} [matchShape] false takes every confident peak for a beat whatever its
+ *   sound, as before 29 November 2026, so that handling noise after the watch is taken away
+ *   keeps the lock and moves the rate (`SHAPE_FRACTION`)
+ * @property {boolean} [clockFromBeats] false lets a repeat analysis restart the clock for a lost
+ *   lock at the end of its audio, as before 29 November 2026, so that a lock lasts up to 5 s
+ *   longer when one falls just after the watch is taken away
  */
 
 /**
@@ -161,6 +167,8 @@ import { tickByGap, tickByLift } from './names.js';
  * @property {number} step predicted beat period for the current block
  * @property {number} failed consecutive timestamps that were not confident or not trusted
  * @property {number} refused consecutive confident timestamps that the tracker refused
+ * @property {Float64Array[]} segment sum of the current block's sounds, one row per envelope row,
+ *   for the match with the averaged beat
  */
 
 /**
@@ -232,6 +240,22 @@ const SIGNAL_BEATS = 8;
  * 8-cycle averages a 20 s window held only five, and its rate was off by 12 s/day.
  */
 const MIN_TIMESTAMPS = 12;
+/**
+ * Below this fraction of a beat type's typical match with its averaged beat (`shapeMatch`), the
+ * sound at a timestamp is taken for something other than the watch, such as the phone being
+ * handled, and the timestamp counts as not confident: it is not offered to the tracker and is left
+ * out of the rate. On the Omega's Safari capture its ticks and tocks typically match at about 0.76
+ * and 0.66, and knocks mostly at 0.05 to 0.41; of the beats of the Mitoma's 5-minute capture, 3 in
+ * 1,520 fall below half their typical match, and 36 in 431 of the ETA's Voice Memos recording.
+ * Before 29 November 2026 every confident peak was taken, and with the watch taken away a few
+ * knocks that the tracker refused widened its gate until it trusted all of them; the rate then
+ * stayed for up to 20 s and moved by up to 100 s/day.
+ */
+const SHAPE_FRACTION = 0.5;
+/** Latest trusted timestamps of each beat type whose matches give its typical match. */
+const SHAPE_BEATS = 32;
+/** Fewest of them for the match to be judged. */
+const SHAPE_MIN_BEATS = 8;
 /** Fewest beats timed both before and after a repeat analysis for the reference to be carried over. */
 const MIN_COMMON_BEATS = 3;
 /** Recent timestamps of each beat type watched for a change in how regularly the watch runs. */
@@ -391,6 +415,13 @@ export class Pipeline {
     this.changesFound = 0;
     /** Times the tracker was started again from the beats because it refused or lagged them. */
     this.resyncs = 0;
+    /**
+     * For each beat type, tick and tock: how closely the sounds of its latest trusted timestamps
+     * matched the averaged beat. Kept across repeat analyses, whose new averaged beat is made of
+     * the same watch's beats, and cleared when the lock is lost.
+     * @type {[number[], number[]]}
+     */
+    this.shapes = [[], []];
     /** @type {PipelineEvent[]} */
     this.events = [];
     /** Seconds spent in the lock analyses, for the speed check. */
@@ -875,6 +906,7 @@ export class Pipeline {
         step: beatPeriod,
         failed: 0,
         refused: 0,
+        segment: this.rows.map(() => new Float64Array(this.segLen)),
       });
     }
     if (!lines.some((l) => l !== null)) return false;
@@ -888,8 +920,16 @@ export class Pipeline {
     if (!this.lock || this.lock.irregular !== analysis.irregular) this.recentLag = [[], []];
     this.lock = { bph: analysis.bph, nominalPeriod: 3600 / analysis.bph, start, length, period, template: analysis.template, clusters: analysis.clusters, types, confirmed, blocks: 0, blocksOk: 0, irregular: analysis.irregular, continues: resumed !== null, halfway: null };
     this.shift = shift;
-    this.lastTrusted = start + length;
-    this.trackingSince = this.count;
+    if (confirmed && this.options.clockFromBeats !== false) {
+      // A repeat analysis vouches only for the beats it heard confidently, not for the end of
+      // its audio: if the watch has been taken away, the clock for a lost lock keeps running
+      // from the last beat heard. Until 29 November 2026 it was started again, and a lock lasted
+      // up to 5 s longer when an analysis came just after the watch was taken away.
+      for (const d of dots) if (d.ok) this.lastTrusted = Math.max(this.lastTrusted, d.p);
+    } else {
+      this.lastTrusted = start + length;
+      this.trackingSince = this.count;
+    }
     if (confirmed) this.announce(dots, start);
     // Repeat the analysis when the audio since the lock began has grown by half, then at a
     // steady interval once the history is full.
@@ -1192,13 +1232,17 @@ export class Pipeline {
           ty.p0 = tracker.expect(n, type).arrival;
           ty.step = tracker.period;
           ty.acc.fill(0);
+          for (const row of ty.segment) row.fill(0);
         }
         // The grid gives where the reference point is expected; the filter's own centre lies
         // `adjust` samples before it.
         const position = ty.p0 + (n - ty.n0) * ty.step;
         const startAt = position - ty.adjust - this.pre - this.maxLag - this.base;
         if (Math.floor(startAt) + this.segLen + 1 >= filled) continue;
-        if (startAt >= 0) correlateAt(this.rows, startAt, ty.weights, this.nLag, ty.acc, this.seg);
+        if (startAt >= 0) {
+          correlateAt(this.rows, startAt, ty.weights, this.nLag, ty.acc, this.seg);
+          addSegment(this.rows, startAt, ty.segment);
+        }
         ty.filled++;
         ty.nextCycle++;
         progress = true;
@@ -1211,8 +1255,14 @@ export class Pipeline {
         const peak = preferNear ? pickPeakNear(ty.acc, this.lags, 0, this.nearLag, ty.threshold) : pickPeak(ty.acc, this.lags);
         const centreN = ty.n0 + (ty.K - 1);
         const p = ty.p0 + (ty.K - 1) * ty.step + peak.lag;
-        const ok = peak.value > ty.threshold;
         const z = (peak.value - ty.noiseMean) / ty.noiseSd;
+        // A confident peak whose sound is not shaped like the watch's beat is not taken for one.
+        // The beats of an irregular watch change their sound from beat to beat, and leaving
+        // some out would make its readings look steadier than the watch is.
+        const shapes = this.shapes[type];
+        const match = shapeMatch(ty.segment, ty.weights, Math.max(0, Math.min(this.nLag - 1, Math.round(peak.lag) + this.maxLag)));
+        const unlike = this.options.matchShape !== false && !lock.irregular && shapes.length >= SHAPE_MIN_BEATS && match < SHAPE_FRACTION * median(shapes);
+        const ok = peak.value > ty.threshold && !unlike;
         const dot = { n: centreN, p, j: /** @type {0|1} */ (j), type, ok, z, K: ty.K };
         if (ok) {
           // Where the beat was heard, without the preference for a peak near the prediction:
@@ -1236,6 +1286,8 @@ export class Pipeline {
           ty.failed = 0;
           ty.refused = 0;
           this.lastTrusted = p;
+          shapes.push(match);
+          if (shapes.length > SHAPE_BEATS) shapes.shift();
         } else {
           ty.failed++;
           if (ok) ty.refused++;
@@ -1288,6 +1340,7 @@ export class Pipeline {
     this.lock = null;
     this.tracker = null;
     this.dots = [];
+    this.shapes = [[], []];
     this.listenFrom = Math.ceil(this.lastTrusted);
     this.attempts = 0;
     this.nextAttempt = Math.max(this.count + 1, this.listenFrom + Math.round(this.options.windows[0] * this.fe));
