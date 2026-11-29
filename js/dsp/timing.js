@@ -81,6 +81,55 @@ export function correlateAt(rows, start, weights, nLag, acc, seg) {
 }
 
 /**
+ * Add the data starting at `start` (which may fall between samples) to `sum`, row by row, over
+ * `sum[0].length` samples, interpolated as `correlateAt` does. Summed over the cycles of a
+ * block, it is the sound those cycles' correlations were taken of, kept so that its shape can be
+ * compared with the weights (`shapeMatch`).
+ * @param {Float32Array[]} rows
+ * @param {number} start
+ * @param {Float64Array[]} sum one row per row of `rows`
+ */
+export function addSegment(rows, start, sum) {
+  const i0 = Math.floor(start);
+  const frac = start - i0;
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    const out = sum[r];
+    for (let i = 0; i < out.length; i++) out[i] += row[i0 + i] * (1 - frac) + row[i0 + i + 1] * frac;
+  }
+}
+
+/**
+ * How closely the sound in `segment` at lag index `at` has the shape of the weights: their
+ * correlation over all rows, with each row's mean removed, from -1 to 1. Loudness is divided out,
+ * so a loud sound of another shape matches no better than a quiet one.
+ * @param {Float64Array[]} segment as `addSegment` sums it, `weights[0].length + nLag - 1` long
+ * @param {Float64Array[]} weights as `buildWeights` makes them
+ * @param {number} at lag index, 0 to nLag - 1
+ * @returns {number}
+ */
+export function shapeMatch(segment, weights, at) {
+  let dot = 0;
+  let energy = 0;
+  let norm = 0;
+  for (let r = 0; r < weights.length; r++) {
+    const g = weights[r];
+    const x = segment[r];
+    const nTau = g.length;
+    let m = 0;
+    for (let i = 0; i < nTau; i++) m += x[at + i];
+    m /= nTau;
+    for (let i = 0; i < nTau; i++) {
+      const v = x[at + i] - m;
+      dot += v * g[i];
+      energy += v * v;
+      norm += g[i] * g[i];
+    }
+  }
+  return energy > 0 && norm > 0 ? dot / Math.sqrt(energy * norm) : 0;
+}
+
+/**
  * Peak of one correlation curve, interpolated between lags.
  * @param {Float64Array} c
  * @param {Int32Array} lags

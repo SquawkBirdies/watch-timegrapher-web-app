@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 import { synthesizeWatch } from '../js/audio/simulator.js';
-import { pickPeak, pickPeakNear, runningMedian, NEAR_FRACTION } from '../js/dsp/timing.js';
+import { pickPeak, pickPeakNear, runningMedian, NEAR_FRACTION, buildWeights, correlateAt, addSegment, shapeMatch } from '../js/dsp/timing.js';
+import { seededRandom } from '../js/audio/simulator.js';
 import { stream, traceScatter, traceLine, againstTruth } from './helpers/stream.js';
 import { readWav } from './helpers/wav.js';
 
@@ -26,6 +27,43 @@ function curve(peaks) {
   const c = Float64Array.from(lags, (lag) => peaks.reduce((sum, [at, height]) => sum + height * Math.exp(-((lag - at) ** 2) / 8), 0));
   return { c, lags };
 }
+
+test('a sound matches the averaged beat by its shape alone, at the lag where the beat was timed', () => {
+  // An averaged beat of two sounds 2 ms apart, in two bands that hear the second differently,
+  // at 4,000 envelope samples a second; the filter looks 8 ms before the reference point.
+  const pre = 32;
+  const nTau = 81;
+  const nLag = 17;
+  const segLen = nTau + nLag - 1;
+  const bump = (/** @type {number} */ i, /** @type {number} */ at, /** @type {number} */ width) => Math.exp(-(((i - at) / width) ** 2));
+  const second = [0.6, 0.3];
+  const template = second.map((h) => Float32Array.from({ length: 400 }, (_, i) => bump(i, 200, 3) + h * bump(i, 208, 4)));
+  const weights = buildWeights(template, 200, pre, nTau);
+  const rand = seededRandom(3);
+  /** Two rows from `sound(i, row)` at `gain` over a little noise, with the correlation's best lag and the match there. */
+  const hear = (/** @type {(i: number, r: number) => number} */ sound, /** @type {number} */ gain) => {
+    const data = [0, 1].map((r) => Float32Array.from({ length: 300 }, (_, i) => gain * sound(i, r) + 0.002 * rand()));
+    const sum = [new Float64Array(segLen), new Float64Array(segLen)];
+    addSegment(data, 100, sum);
+    const acc = new Float64Array(nLag);
+    correlateAt(data, 100, weights, nLag, acc, new Float64Array(segLen));
+    const best = acc.indexOf(Math.max(...acc));
+    return { best, match: shapeMatch(sum, weights, best) };
+  };
+  // The beat, 3 samples later than lag 0 would put it: the lag of the start of the window is
+  // 8 lags before that.
+  const beat = (/** @type {number} */ i, /** @type {number} */ r) => bump(i, 100 + 8 + pre + 3, 3) + second[r] * bump(i, 100 + 8 + pre + 11, 4);
+  const loud = hear(beat, 20);
+  assert.equal(loud.best, 8 + 3, 'timed 3 samples late');
+  assert.ok(loud.match > 0.99, `the beat matches at ${loud.match.toFixed(3)}`);
+  const quiet = hear(beat, 1);
+  assert.ok(Math.abs(quiet.match - loud.match) < 0.01, `twenty times quieter it matches at ${quiet.match.toFixed(3)}`);
+  // A knock: a burst of noise of the same length, ragged and different in each band, and
+  // louder again, matches far less wherever the correlation puts it.
+  const ragged = [0, 1].map(() => Float32Array.from({ length: 300 }, () => rand()));
+  const knock = hear((i, r) => (i >= 100 + pre && i < 100 + pre + 40 ? ragged[r][i] : 0), 40);
+  assert.ok(knock.match < 0.5 * loud.match, `a knock matches at ${knock.match.toFixed(3)}`);
+});
 
 test('a peak near the expected lag is preferred only if it is confident and not much lower', () => {
   // The highest peak is 30 lags (2.5 ms) from where the beat is expected.

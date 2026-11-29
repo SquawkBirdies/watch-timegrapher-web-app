@@ -449,6 +449,44 @@ settles inside it, and its 20 s readings moved by up to 0.035 s/day, its Swiss-l
 by up to 0.011 ms. On the five-minute recording the lock analyses took 11.9 s of computing
 instead of 16.0 s, because no lock has to be found again and the repeat analyses fold less audio.
 
+When the watch is taken away, the readings must go to a dash. On 27 November 2026 Lawrence lifted
+his phone off the Omega 60 s into a run: the readings went to a dash about 10 s later rather than
+about 5, and the trace showed dots 2 to 4 ms off for about 6 s, with the input peaking at -35 dBFS
+against the watch's -52 (issue 38). In Node, the Omega's Safari capture was cut at 40, 50 or 60 s
+and joined to the no-watch capture, with knocks added after the cut at random times: each 6 ms of
+noise with a fast decay, about 18 dB or about 6 dB above the watch's beats, 2 to 20 a second, with
+three seeds for each. In a quiet room the rate went to a dash 5.5 s after the cut, but 10.1 s when a
+repeat analysis came 5 s after it. At 5 or more knocks a second it usually stayed for about 20 s,
+until the repeat analysis after next, and moved by up to 109 s/day against a stated ±5 to 8 s/day.
+The tracker kept the timestamps it refused in its estimate of the beats' scatter, so a few knocks
+soon after a repeat analysis widened its gate past the edge of its ±4 ms search, and from then on
+it trusted every knock. Each trusted knock, and each repeat analysis, started the 5 s clock for a
+lost lock again. Since 29 November:
+
+- A confident peak whose sound matches the averaged beat less than half as closely as the beat
+  type's latest 32 trusted timestamps typically do is not taken for a beat. It is not offered to
+  the tracker, and it is left out of the rate. The match compares shapes, a correlation with
+  loudness divided out, against the watch's own averaged tick or tock, so it needs no escapement.
+  On the Omega's capture its ticks and tocks typically match at about 0.76 and 0.66, and knocks
+  mostly at 0.05 to 0.41. An irregular watch is not checked, because its beats change their sound
+  from beat to beat: leaving some out put the basket case's rate readings off by 1.56 times their
+  stated uncertainty, rms, against 1.20 without and the 1.5 its test allows.
+- A repeat analysis starts that clock again only from the last beat it heard confidently, not
+  from the end of its audio.
+
+Now the rate goes to a dash 5.0 s after the cut in every run at 0, 2 and 10 knocks a second. At 5 a
+second it takes 7.3 s (median) with knocks 18 dB above the beats and 8.6 s with knocks 6 dB above,
+at most 12.7 s, when a knock passes both checks and is trusted. Up to 10 knocks a second, the rate
+shown until the dash moves by at most 0.77 s/day; in a quiet room it moves by up to 0.34 s/day, as
+its 20 s of beats lose their oldest. Of the six recordings, only the ETA's Voice Memos recording
+reads differently, by up to 0.15 s/day in its rate and 0.009 ms in its Swiss-lever beat error, read
+each second from its start; from 2 to 54 s, in `tools/run-stream.js`, its readings every 5 s move by
+up to 0.09 s/day and its final reading, +6.41 s/day, does not. 36 of its 431 confident timestamps
+fall below half the typical match. No lock is lost on them, nor on nine captures of Lawrence's own
+that are not published; of those, the Mitoma's five minutes moved most, by up to 0.84 s/day (median
+0.01). A simulated watch whose ticking pauses had 4 of its 200 streamed timestamps left out, all
+weak. The computing time does not change measurably.
+
 A watch that runs badly does not keep its beats on a regular grid: each beat falls a little
 early or late, by an amount that changes from beat to beat. The pipeline used to take such a
 watch for a faint one, because scattered beats match an averaged beat poorly, and it averaged
@@ -539,6 +577,16 @@ Known limits of the real-time pipeline:
   carries on.
 - The changes of 22 November for fast changes of rate were measured on one real watch and on
   simulated ones. A faint watch timed over several cycles whose rate changes as fast is untested.
+- Dense handling noise still holds the lock. At 20 knocks a second the rate stayed until the
+  repeat analysis after next, 20.1 s, in 11 of 18 runs, and moved by up to 96 s/day: knocks that
+  overlap match the averaged beat by more than half. Carrying the tracker's measured scatter over
+  each repeat analysis brought those runs' median to 5.0 s, at most 20.1 s, but moved the readings
+  of 12 of the 15 recordings a little, the one-minute Mitoma capture's rate by up to 1.7 s/day; it
+  was not taken (decided by Lawrence on 29 November 2026). Real handling noise has not been
+  recorded to compare.
+- A sound shaped like the watch's beat, such as another watch close to the phone, passes the
+  shape check, and an irregular watch is not checked at all. Whether noisy rooms cost real
+  beats has not been tested.
 
 ## The screen: amplitude, beat error and the names of the beats
 
@@ -969,6 +1017,9 @@ Lawrence ran these on his iPhone with the site as merged from pull request 60, i
   without starting the run again, and within a few seconds both readings showed a dash with "check
   the lift angle". Stop and Start brought back the co-axial, 36° and both readings. Reset during the
   Omega demo did the same.
+- **After pull request 65,** on 28 November: the simulator's co-axial at 21,600 vph and 320°
+  showed both readings after roughly 60 s, and at 160° after roughly 50 s; the Omega and ETA demos
+  behaved as before.
 
 ## Live microphone
 
