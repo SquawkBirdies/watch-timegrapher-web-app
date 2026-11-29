@@ -56,7 +56,21 @@ export const MIN_AMPLITUDE = 150;
  * to knock against its banking.
  */
 export const MAX_AMPLITUDE = 330;
-/** The quiet stretch ends this long before the longest believable time from unlock to lock, in milliseconds. */
+/**
+ * How far beyond the believable times each beat's own time from unlock to lock may lie, as a
+ * share of them, while the two beats' mean lies within them. A co-axial's two beats differ by 8
+ * to 10% (the Omega's Safari capture 6.96 and 6.33 ms), so near the ends of the range one of
+ * them crosses it while the mean, which the amplitude comes from, does not. Two beats within
+ * MAX_LIFT_RATIO of each other lie within 8.3% of their mean, so this never refuses a pair that
+ * the ratio allows; it holds a lined-up sound, which the ratio does not check, near its place.
+ */
+export const LIFT_LEEWAY = 0.1;
+/**
+ * The quiet stretch ends this long before the longest believable mean time from unlock to lock,
+ * in milliseconds. A co-axial's longer beat lies beyond that mean by up to 8.3% of it, the most
+ * MAX_LIFT_RATIO allows: at 18,000 vph, 36 degrees of lift and 150 degrees of amplitude, 1.3 ms,
+ * or 0.7 ms for two beats 10% apart like the Omega's. Its unlock still comes after the stretch.
+ */
 export const QUIET_MARGIN_MS = 1.5;
 /** Shortest quiet stretch, in milliseconds, from which a beat's background can be judged. */
 export const MIN_QUIET_MS = 2;
@@ -114,8 +128,11 @@ export const TREND_BEATS = 15;
  * - `averaged`: a beat type's timestamps each average several cycles, so no single beat's place is known
  * - `short-stretch`: at this beat rate and lift angle the unlock could lie before the stretch read
  * - `few-sounds`: fewer than two sounds in a beat
- * - `no-pair`: no two sounds come the same time after the first in both beats
- * - `lift-range`: the time from the first sound to the lock is not believable for a watch
+ * - `no-pair`: no two sounds come the same time after the first in both beats; or, lined up, one
+ *   beat's time from the first sound to the lock lies more than LIFT_LEEWAY beyond the believable
+ *   times, though the two beats' mean does not
+ * - `lift-range`: the two beats' mean time from the first sound to the lock is not believable for
+ *   a watch
  * - `no-middle-sound`: nothing lies between the first sound and the lock, so the first may be the impulse
  * - `lined-few-blocks`: lined up, a sound was placed in fewer than two blocks (only in a resample)
  * - `lined-lost`: no sound was found in the lined-up average
@@ -263,7 +280,8 @@ export const TREND_BEATS = 15;
  * What the sounds inside the beats give. Every reading is null when `why` says there is none.
  * @typedef {Object} SoundsReading
  * @property {number} liftAngle lift angle the reading was made with, in degrees
- * @property {[number, number]} liftLimitsMs shortest and longest believable time from unlock to lock
+ * @property {[number, number]} liftLimitsMs shortest and longest believable mean of the two beats'
+ *   times from unlock to lock
  * @property {[number, number]} counts beats averaged of each type; when there were too few, the
  *   confident timestamps or the beats inside the audio
  * @property {NoReading|null} why
@@ -301,7 +319,8 @@ export const TREND_BEATS = 15;
 
 /**
  * Shortest and longest believable time from unlock to lock, in milliseconds: the times the
- * balance takes to cross the lift angle at MAX_AMPLITUDE and at MIN_AMPLITUDE.
+ * balance takes to cross the lift angle at MAX_AMPLITUDE and at MIN_AMPLITUDE. The mean of the
+ * two beats' times is held to them, and each beat to within LIFT_LEEWAY of them.
  * @param {number} bph beat rate in beats per hour
  * @param {number} liftAngle in degrees
  * @returns {[number, number]}
@@ -309,6 +328,24 @@ export const TREND_BEATS = 15;
 export function liftLimits(bph, liftAngle) {
   const f = bph / 7200;
   return [(1e3 * Math.asin(liftAngle / (2 * MAX_AMPLITUDE))) / (Math.PI * f), (1e3 * Math.asin(liftAngle / (2 * MIN_AMPLITUDE))) / (Math.PI * f)];
+}
+
+/**
+ * Whether two beats' times from unlock to lock are believable: `lift-range` when their mean
+ * lies outside the believable times, `no-pair` when it lies inside but one beat lies more than
+ * LIFT_LEEWAY beyond them, and null when they are believable. Until 28 November 2026 each beat
+ * was held to the times on its own, which refused a co-axial above about 317 degrees or below
+ * about 156 (issue 39 of the investigation).
+ * @param {number} t0 the tick's time in milliseconds
+ * @param {number} t1 the tock's
+ * @param {[number, number]} limits from `liftLimits`
+ * @returns {'lift-range'|'no-pair'|null}
+ */
+export function liftsBelievable(t0, t1, [shortest, longest]) {
+  const mean = 0.5 * (t0 + t1);
+  if (!(shortest <= mean && mean <= longest)) return 'lift-range';
+  const near = (/** @type {number} */ t) => (1 - LIFT_LEEWAY) * shortest <= t && t <= (1 + LIFT_LEEWAY) * longest;
+  return near(t0) && near(t1) ? null : 'no-pair';
 }
 
 /**
@@ -337,9 +374,9 @@ export function pairBeats(tick, tock, bph, liftAngle) {
   /** @param {NoReading} why @param {[number, number]|null} [refusedLiftMs] */
   const none = (why, refusedLiftMs = null) => ({ pair: null, why, refusedLiftMs });
   if (tick.length < 2 || tock.length < 2) return none('few-sounds');
-  const [lo, hi] = liftLimits(bph, liftAngle);
-  /** @param {number} t */
-  const believable = (t) => lo <= t && t <= hi;
+  const limits = liftLimits(bph, liftAngle);
+  /** @param {number} t0 @param {number} t1 */
+  const believable = (t0, t1) => liftsBelievable(t0, t1, limits) === null;
   const [f0, f1] = [tick[0], tock[0]];
   const top0 = Math.max(...tick.map((e) => e.level));
   const top1 = Math.max(...tock.map((e) => e.level));
@@ -353,12 +390,12 @@ export function pairBeats(tick, tock, bph, liftAngle) {
       if (Math.max(t0, t1) / Math.min(t0, t1) > MAX_LIFT_RATIO) continue;
       const score = Math.min(a.level / top0, b.level / top1);
       if (!best || score > best.score) best = { score, a, b, t0, t1 };
-      if (believable(t0) && believable(t1) && (!bestBelievable || score > bestBelievable.score)) bestBelievable = { score, a, b, t0, t1 };
+      if (believable(t0, t1) && (!bestBelievable || score > bestBelievable.score)) bestBelievable = { score, a, b, t0, t1 };
     }
   }
   if (!best) return none('no-pair');
   let chosen = best;
-  if (!(believable(best.t0) && believable(best.t1))) {
+  if (!believable(best.t0, best.t1)) {
     // A lever whose impulse is louder than its drop in both beats pairs its impulses first, too
     // soon after the unlock to be the lock; its drops are the believable pair. But when the
     // unlock is lost, the first sound found is the impulse, the drop comes too soon after it,
@@ -744,7 +781,6 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
   // The quiet stretch must end before the earliest moment an unlock could come.
   const quiet = samplesBefore(ms, out.quietUntilMs);
   if (quiet < Math.ceil(MIN_QUIET_MS * 1e-3 * envelopeRate)) return { ...out, why: 'short-stretch' };
-  const [shortest, longest] = out.liftLimitsMs;
   const random = seededRandom(seed);
   const draw = options.draw ?? ((/** @type {number} */ n) => Int32Array.from({ length: n }, () => Math.floor(random() * n)));
   // Each instant's beats are ranked once, for every average of these beats that follows.
@@ -882,7 +918,8 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
             if (k === 0) unlockDb = Math.min(unlockDb, nearest.levelDb);
           }
         }
-        if (!at.every(([unlock, lock]) => shortest <= lock - unlock && lock - unlock <= longest)) return 'lift-range';
+        const refused = liftsBelievable(at[0][1] - at[0][0], at[1][1] - at[1][0], out.liftLimitsMs);
+        if (refused) return refused;
         return { at, unlockDb };
       };
       const linedPlaces = yield* read(null, null);
