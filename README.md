@@ -487,6 +487,18 @@ that are not published; of those, the Mitoma's five minutes moved most, by up to
 0.01). A simulated watch whose ticking pauses had 4 of its 200 streamed timestamps left out, all
 weak. The computing time does not change measurably.
 
+On a capture Lawrence made on 29 November, not published, the phone was lifted off the Omega about
+70 s into a live run and carried away. Its handling noise, from 70.5 to 76 s, peaked at -35 dBFS
+against the beats' -60 to -66, and the watch's last beat on its line came at 71.2 s. Replayed in
+Node as the phone ran it, co-axial at 36°, the code as it was showed all three readings up to
+80.1 s, 8.9 s after that beat. It took 7 of the handling sounds for beats, 0.2 to 3.5 ms off the
+lines, and gave a new amplitude and beat error, 291.8° and 0.126 ms, at 79.8 s, after the watch had
+gone.
+Now all three go to a dash at 76.2 s, 5.0 s after the last beat, and no handling sound is taken for
+a beat: they match the averaged beat at 0.08 to 0.42 of the typical match, and the watch's 389
+confident beats before 70 s at 0.72 or more. Every reading is as before until 71.6 s, and between
+71.2 s and the dash the rate moved from +0.09 to -0.07 s/day, as before.
+
 A watch that runs badly does not keep its beats on a regular grid: each beat falls a little
 early or late, by an amount that changes from beat to beat. The pipeline used to take such a
 watch for a faint one, because scattered beats match an averaged beat poorly, and it averaged
