@@ -147,6 +147,12 @@ step its screen shows them (see The screen, below).
 
 How a reading is made and judged:
 
+- **The believable times.** The mean of the two beats' times from unlock to lock, which the
+  amplitude comes from, must lie where a balance swinging 150° to 330° would put it at the lift
+  angle set, and each beat within 10% beyond that, so that a lined-up sound that has moved too far
+  is still refused. A co-axial's two beats differ by 8 to 10%. Until 28 November each beat was held
+  to the range on its own, and a co-axial above about 317° or below about 156° showed neither
+  reading (issue 39 of the co-axial investigation, pull request 65).
 - **Its scatter.** The beats of each type are drawn again with their timestamps, 200 times, and
   the whole procedure is repeated on each draw. The standard deviation over the draws is the ±
   above. The draws are seeded, so a recording always gives the same reading.
@@ -556,7 +562,7 @@ dash with the reason under it:
 | beats too faint | a beat type's timestamps each average several cycles, so no single beat can be placed |
 | too few clear beats | a lock old enough to have them has fewer than 10 confident beats of a type |
 | sounds not found | no unlock, or no lock to pair with it, in the averaged beats |
-| check the lift angle | the time from the first sound to the lock gives no amplitude between 150° and 330° at the lift angle set |
+| check the lift angle | the two beats' mean time from the first sound to the lock gives no amplitude between 150° and 330° at the lift angle set |
 | sounds not clear enough | more than 5% of the draws did not find the same sounds |
 | readings too scattered | the draws scatter by more than 0.1 ms, or 5° |
 | beat timing unsure | the placement check: with the beats on the trend of their timestamps the reading moves too far, or cannot be made |
@@ -665,13 +671,18 @@ co-axial at 36° with +8 s/day and 0.40 ms set, for 120 s (seed 1):
 
 | Beat rate | 200° | 270° | 320° |
 | --- | --- | --- | --- |
-| 18,000 vph | 0.36 ms, 199.6°, from 79 s | held back | none, "check the lift angle" |
-| 21,600 vph | 0.48 ms, 199.6°, from 49 s | 0.40 ms, 269.8°, from 44 s | none, held back |
+| 18,000 vph | 0.36 ms, 199.6°, from 79 s | held back | 0.33 ms, 318.0°, from 59 s |
+| 21,600 vph | 0.48 ms, 199.6°, from 49 s | 0.40 ms, 269.8°, from 44 s | 0.43 ms, 317.2°, from 54 s |
 | 25,200 vph | not run | 0.46 ms, 269.4°, from 44 s | not run |
-| 28,800 vph | 0.43 ms, 199.7°, from 44 s | 0.43 ms, 268.8°, from 49 s | none, "check the lift angle" |
-| 36,000 vph | not run | 0.40 ms, 269.3°, from 34 s | none, "check the lift angle" |
+| 28,800 vph | 0.43 ms, 199.7°, from 44 s | 0.43 ms, 268.8°, from 49 s | 0.43 ms, 319.6°, from 39 s |
+| 36,000 vph | not run | 0.40 ms, 269.3°, from 34 s | 0.46 ms, 318.6°, from 34 s |
 
-Each figure is the run's last reading; "from" is when both were first shown. At 21,600 vph and 270°,
+Each figure is the run's last reading; "from" is when both were first shown. The 320° column is
+as since pull request 65: before it, all four runs showed neither reading, mostly with "check the
+lift angle" (issue 39). Four more seeds at 21,600 vph and 320° all ended on both, at 0.33 to 0.46
+ms and 319.0° to 321.0°, first at 44 to 89 s. At 160° the same four beat rates read 159.8° to
+160.2° and 0.39 to 0.41 ms, before and after; at 153° and 21,600 vph, 152.9° and 0.44 ms from 54 s,
+where before it showed nothing. At 21,600 vph and 270°,
 0 ms set read 0.006 ms and 1.50 ms read 1.45 ms. Over 10 seeds at 21,600 vph and 285°, for 90 s,
 every run showed both, first at 34 to 64 s, and 8 ended on them, at 0.40 to 0.47 ms and 283.1° to
 286.2°; the other 2 had them held back at the end, 8% and 13% of their draws failing. The tests'
@@ -812,12 +823,13 @@ What this step leaves as it is, and its limits:
 - **A co-axial's beats stay grey for 20 s or more after every lock,** 31 s on the Omega's capture,
   and for good when no amplitude can be shown. The rule was checked on one watch, the Omega 3861,
   and on simulated ones.
-- **A co-axial above about 317° or below about 156° shows neither reading,** and the readout's
-  reason can be "check the lift angle", which is wrong advice there. Each beat's own time from
-  unlock to lock must lie where a balance swinging 150° to 330° would put it for the lift angle
-  set, and a co-axial's two beats differ by about 8%: on the simulated co-axial at 36°, the shorter
-  beat falls outside from 316.8° and the longer below 156.1°. Found with the simulator's co-axial
-  on 28 November (issue 39 of the co-axial investigation); not yet changed.
+- **At the very ends of the range a co-axial's readings are often held back.** On the simulated
+  co-axial at 21,600 vph and 36°, 330° read 328.1° ±2.2° but was held back from its first reading,
+  23 s in, to the end of the 120 s run, with "sounds not clear enough": 21% of its draws fell past
+  330°. 150° was shown for 9 s, as 150.3°, and was otherwise held back or "check the lift angle".
+  The simulated Swiss lever at 330° reads 328.1° and is shown. Until pull request 65 a co-axial
+  showed neither reading from about 317° and below about 156°, as each beat was held to the range
+  on its own (issue 39).
 - **The names say nothing of which way the balance swings,** which sound alone cannot tell. They
   only name the same beat from run to run. A watch set to the wrong escapement is named by the wrong
   rule.
@@ -949,9 +961,14 @@ Lawrence ran these on his iPhone with the site as merged from pull request 60, i
   tab instead, it started the run again, as meant. Settings' escapement took over the line under
   the readings, and starting the simulator again brought back its own co-axial and 36°. The tab's
   lift angle and escapement started it again, the Swiss lever at 52°. At 320° the co-axial showed
-  "check the lift angle" for both readings (issue 39). Reset to defaults during the co-axial run
-  took 52° but left the run co-axial, Settings already saying Swiss lever: changed since, so that
-  Reset applies every setting to the run.
+  "check the lift angle" for both readings (issue 39, changed since in pull request 65). Reset to
+  defaults during the co-axial run took 52° but left the run co-axial, Settings already saying
+  Swiss lever: changed since, so that Reset applies every setting to the run.
+- **After pull request 64,** on 28 November: Reset to defaults during the simulator's co-axial at
+  21,600 vph put "21,600 vph · Swiss lever · lift 52°" on the line under the readings at once,
+  without starting the run again, and within a few seconds both readings showed a dash with "check
+  the lift angle". Stop and Start brought back the co-axial, 36° and both readings. Reset during the
+  Omega demo did the same.
 
 ## Live microphone
 

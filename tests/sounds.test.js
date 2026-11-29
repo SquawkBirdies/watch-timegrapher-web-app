@@ -18,8 +18,8 @@ import {
   smoothForMatching, shiftOf,
 } from '../js/dsp/sounds.js';
 import {
-  liftLimits, amplitudeOf, pairBeats, timestampGap, movedSounds, readBeats, readBeatsSteps, timedBeats, trendBeats, trendTimes, runningMedian, heldBack, measureSounds,
-  TREND_BEATS,
+  liftLimits, liftsBelievable, amplitudeOf, pairBeats, timestampGap, movedSounds, readBeats, readBeatsSteps, timedBeats, trendBeats, trendTimes, runningMedian, heldBack, measureSounds,
+  TREND_BEATS, LIFT_LEEWAY,
 } from '../js/dsp/amplitude.js';
 
 /** @typedef {import('../js/dsp/sounds.js').Sound} Sound */
@@ -284,6 +284,42 @@ test('the lock is chosen for both beats together: the loudest pair that comes th
   assert.equal(pairBeats(tick.slice(0, 1), tock, 21600, 36).why, 'few-sounds');
   // Times from the first sound that differ by more than 1.18 between the beats are no pair.
   assert.equal(pairBeats(soundsAt([[-8, 3], [0, 30]]), soundsAt([[-6, 3], [0, 30]]), 21600, 36).why, 'no-pair');
+});
+
+test('a co-axial near the ends of the range is paired on the mean of its two beats\' times, each beat allowed 10% beyond the believable times, and refused only when the mean is out', () => {
+  // Issue 39 of the investigation: the simulator's co-axial lifts 37.45 and 34.55 degrees in its
+  // two beats about a lift angle of 36. At 320 degrees its shorter beat crosses in less time than
+  // 330 degrees allows, and at 152 its longer beat in more than 150 allows, so with each beat
+  // held to the believable times on its own both were refused.
+  const [bph, lift] = [21600, 36];
+  const limits = liftLimits(bph, lift);
+  /** @param {number} angle @param {number} amplitude */
+  const crossing = (angle, amplitude) => (1e3 * Math.asin(angle / (2 * amplitude))) / (Math.PI * (bph / 7200));
+  /** @param {number} t a beat: its unlock t before the lock, and its impulse 3 ms after the unlock */
+  const beat = (t) => soundsAt([[-t, 3], [3 - t, 30], [0, 100]]);
+  /** @param {number} t */
+  const inside = (t) => limits[0] <= t && t <= limits[1];
+  for (const amplitude of [152, 320]) {
+    const [t0, t1] = [crossing(37.45, amplitude), crossing(34.55, amplitude)];
+    assert.ok(!(inside(t0) && inside(t1)), `${amplitude} degrees: one beat lies outside on its own`);
+    assert.equal(liftsBelievable(t0, t1, limits), null, `${amplitude} degrees`);
+    const { pair, why } = pairBeats(beat(t0), beat(t1), bph, lift);
+    assert.equal(why, null, `${amplitude} degrees`);
+    assertClose(pair ? pair.liftMs : [], [t0, t1], 1e-12, `${amplitude} degrees, unlock to lock`);
+    assert.ok(Math.abs(amplitudeOf(lift, bph, 0.5 * (t0 + t1)) - amplitude) < 0.5, `${amplitude} degrees from the mean`);
+  }
+  // Beyond the range the mean is out too, and the reason is still the lift angle.
+  for (const amplitude of [145, 340]) {
+    const [t0, t1] = [crossing(37.45, amplitude), crossing(34.55, amplitude)];
+    assert.equal(liftsBelievable(t0, t1, limits), 'lift-range', `${amplitude} degrees`);
+    assert.equal(pairBeats(beat(t0), beat(t1), bph, lift).why, 'lift-range', `${amplitude} degrees`);
+  }
+  // A beat further than 10% beyond, with the mean inside, is a misread sound rather than a wrong
+  // lift angle. Two beats close enough to pair never lie so far apart.
+  const far = (1 - LIFT_LEEWAY) * limits[0] - 0.05;
+  assert.equal(liftsBelievable(far, 1.3 * limits[0], limits), 'no-pair');
+  assert.equal(liftsBelievable((1 - LIFT_LEEWAY) * limits[0] + 0.05, 1.3 * limits[0], limits), null);
+  assert.equal(liftsBelievable(0.8 * limits[1], (1 + LIFT_LEEWAY) * limits[1] + 0.05, limits), 'no-pair');
 });
 
 test('a lever whose impulse is its loudest sound is paired on its drops, since the impulses come too soon to be the lock', () => {
