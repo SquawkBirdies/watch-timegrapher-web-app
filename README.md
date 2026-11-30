@@ -493,11 +493,36 @@ against the beats' -60 to -66, and the watch's last beat on its line came at 71.
 Node as the phone ran it, co-axial at 36°, the code as it was showed all three readings up to
 80.1 s, 8.9 s after that beat. It took 7 of the handling sounds for beats, 0.2 to 3.5 ms off the
 lines, and gave a new amplitude and beat error, 291.8° and 0.126 ms, at 79.8 s, after the watch had
-gone.
-Now all three go to a dash at 76.2 s, 5.0 s after the last beat, and no handling sound is taken for
-a beat: they match the averaged beat at 0.08 to 0.42 of the typical match, and the watch's 389
-confident beats before 70 s at 0.72 or more. Every reading is as before until 71.6 s, and between
-71.2 s and the dash the rate moved from +0.09 to -0.07 s/day, as before.
+gone. Now all three go to a dash at 76.2 s, 5.0 s after the last beat, and no handling sound is
+taken for a beat: they match the averaged beat at 0.08 to 0.42 of the typical match, and the watch's
+389 confident beats before 70 s at 0.72 or more. Every reading is as before until 71.6 s, and
+between 71.2 s and the dash the rate moved from +0.09 to -0.07 s/day, as before.
+
+In noise, on 29 November. The five published watch captures were streamed with noise added, on the
+code before these changes and after, 135 runs each: the no-watch capture turned up to between 30 dB
+under and 18 dB over each capture's typical 0.25 s peak; knocks as above, 1, 3 and 10 a second, at
+0, 10 and 20 dB over it; and 4.7 s of the real handling noise above every 15 s from 20 s, at 17 and
+27 dB. The rate holds: the two Safari captures locked in all 58 of their noisy runs and never lost a
+lock, their rates within 0.04 s/day of the clean run's (median) and 0.74 s/day at most, and the
+ETA's Voice Memos recording locked in all 24. The amplitude and beat error give way far sooner. The
+Omega's amplitude, shown for 21 s of its minute when clean, was shown for 11 s with the room 24 dB
+under its typical peak, 6 s at 18 dB under, 1 s at 12 dB under and not at all from 6 dB under, and
+with knocks only at 1 a second and 0 or 10 dB (6 and 3 s). The ETA's amplitude held to 6 dB over and
+its beat error to 0 dB, and both went with any knocks but 1 a second at 0 dB. The two faint captures
+could hardly lock at all with noise added: `omega-3861.wav` in none of 24 runs, `omega-3861-b.wav`
+in 5. These changes altered the lock in 3 of the 135 runs, all through the repeat analysis's clock
+(see the limits below); the shape check took 1 to 4 points off the share of confident timestamps and
+left the rate errors as they were.
+
+On Lawrence's iPhone on 29 November, at version 3696934, the Omega live for 5 minutes in a noisy
+room, at co-axial and 36°, ended on +0.2 s/day ±0.1 over 19 s, with the amplitude and beat error a
+dash throughout, "beats too faint", and the signal 8 times the noise spread where the Omega demo
+shows 66. Replayed in Node from his capture, which is not published: locked 8.1 s in and never lost,
+the rate shown in all 286 readings and ending at +0.18 ±0.15 s/day, the amplitude and beat error in
+none. In 176 readings a beat type's timestamps were averaging several cycles, which shows a dash by
+design (decided on 25 November); in 84 too few sounds were found in the averaged beat, in 10 no
+unlock and lock fitted, and in 16 the beats were still too few. The input's typical peak was -36 to
+-38 dBFS in every minute. The code before these changes reads it the same.
 
 A watch that runs badly does not keep its beats on a regular grid: each beat falls a little
 early or late, by an amount that changes from beat to beat. The pipeline used to take such a
@@ -594,11 +619,29 @@ Known limits of the real-time pipeline:
   overlap match the averaged beat by more than half. Carrying the tracker's measured scatter over
   each repeat analysis brought those runs' median to 5.0 s, at most 20.1 s, but moved the readings
   of 12 of the 15 recordings a little, the one-minute Mitoma capture's rate by up to 1.7 s/day; it
-  was not taken (decided by Lawrence on 29 November 2026). Real handling noise has not been
-  recorded to compare.
+  was not taken (decided by Lawrence on 29 November 2026). One capture of real handling, above, was
+  told apart throughout.
 - A sound shaped like the watch's beat, such as another watch close to the phone, passes the
-  shape check, and an irregular watch is not checked at all. Whether noisy rooms cost real
-  beats has not been tested.
+  shape check, and an irregular watch is not checked at all.
+- On a Swiss lever whose beat is one short, sharp sound, knocks can pass the shape check. On the
+  Mitoma's 5-minute capture, not published, the knocks above matched its averaged beat at 0.14 to
+  0.79 of the typical match, 18 of 25 over half, against 0.05 to 0.42 on the Omega. Lifted off at
+  each second from 100 to 119 s with 10 knocks a second at 18 dB over its typical peak, the rate
+  stayed for 17 to 20 s at 3 of the 20 times and moved by up to 11.6 s/day, as before these changes.
+  Lifted off with the real handling noise in place of the knocks, it went to a dash 4.8 to 5.0 s
+  later every time.
+- A repeat analysis no longer keeps the lock for a watch it cannot hear clearly, and a faint watch
+  under handling noise can lose it. With the real handling noise every 15 s, `omega-3861-b.wav`,
+  whose timestamps average several cycles, lost its lock 2 and 3 times, where it had kept it, and
+  showed its rate for 23 and 25 s of 63; after one new lock it showed +12.87 ± 1.69 s/day for 4 s
+  against -2.7 clean. The ETA's Voice Memos recording with the room 18 dB over its typical peak lost
+  its lock twice instead of once. Without the change, a watch lifted off in a quiet room 1 to 4 s
+  before a repeat analysis showed its readings for up to 9.2 s, against 5.5 s at most with it.
+  Letting an analysis that heard the watch within its last 3 s restart the clock gave up to 8.1 s
+  and took away those extra lost locks; within its last 1.5 s, up to 6.2 s, and it did not. Kept as
+  it is (decided by Lawrence on 29 November 2026).
+- The amplitude and beat error give way to noise long before the rate does (see "In noise" above),
+  and a faint watch may not lock in noise at all.
 
 ## The screen: amplitude, beat error and the names of the beats
 
@@ -1032,6 +1075,10 @@ Lawrence ran these on his iPhone with the site as merged from pull request 60, i
 - **After pull request 65,** on 28 November: the simulator's co-axial at 21,600 vph and 320°
   showed both readings after roughly 60 s, and at 160° after roughly 50 s; the Omega and ETA demos
   behaved as before.
+- **After pull request 66,** on 29 November: the ETA demo ended on +1.7 s/day ±0.05, 266° ±0.7 and
+  0.27 ms ±0.03 over 20 s, and the Omega demo on +0.9 s/day ±0.09, 288° ±1.1 and 0.32 ms ±0.04 over
+  51 s, as in Node, where both read the same before and after it. The steps with the watch lifted
+  off are still to come.
 
 ## Live microphone
 
