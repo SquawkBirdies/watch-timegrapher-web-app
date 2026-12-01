@@ -147,6 +147,17 @@ step its screen shows them (see The screen, below).
 
 How a reading is made and judged:
 
+- **The lock.** It is chosen for both beats together: among the sounds after the unlock, the pair
+  whose times from it agree within 18% between the tick and the tock and whose quieter member,
+  against its own beat's loudest sound, is loudest. Since 1 December the pair made of each beat's
+  loudest sound may differ by up to 30%, for a Swiss lever whose two beats have unequal lift (issue
+  41 of the co-axial investigation, pull request 68). Two checks come with it. When a louder
+  believable pair lies beyond its limit but within 50%, the lock is unsure and there is no reading,
+  rather than a quieter pair: a sound after each drop had been taken for the lock, and every draw
+  took it too. And when a beat's first sound lies within 0.3 ms of a sound that the other beat has
+  between its unlock and its lock, both timed back from their locks, it is most likely that beat's
+  impulse, its unlock lost, and there is no reading. The words for both are "sounds not found".
+  `{ sounds: { unequalLift: false } }` pairs as before.
 - **The believable times.** The mean of the two beats' times from unlock to lock, which the
   amplitude comes from, must lie where a balance swinging 150° to 330° would put it at the lift
   angle set, and each beat within 10% beyond that, so that a lined-up sound that has moved too far
@@ -287,16 +298,37 @@ What has been checked, on a computer:
   have timestamps that average cycles): 3.1 times the draws' scatter, 1.2 times the stated one, all
   14 shown. A made-up watch with one tock timestamp in three 0.2 ms late reads 0.042 ms off at
   ±0.013 ms from its draws and ±0.045 ms stated. With that timestamp 1.2 ms late the early copy of
-  the unlock is taken for the unlock: the beat error reads on the wrong side of zero and the
-  amplitude 20° low, the draws agree on both, to 0.01 ms and 0.1°, and the check holds both back.
+  the tock's unlock comes first, and its unlock lies where the tick's does, as a lost unlock leaves
+  it, so there is no reading. Paired as before 1 December, the early copy was taken for the unlock:
+  the beat error read on the wrong side of zero and the amplitude 20° low, the draws agreed on both,
+  to 0.01 ms and 0.1°, and the check held both back.
 - **Levers.** The 4 among the 46 and 8 whose impulse is as loud as the drop or up to 9 dB
   louder are all shown, within 0.011 ms at a stated ±0.008 to ±0.011 ms, and within 0.3°. The 5
   whose unlock is lost or whose impulse cannot be heard give no reading.
+- **Levers whose two beats have unequal lift** (since 1 December). One whose tick takes 25% longer
+  from unlock to drop than its tock, at 260° with a sound 3 ms after each drop, is shown within
+  0.2° and 0.002 ms; paired as before, its tock was timed to the sound after its drop and read 42°
+  low. One 35% unequal gives no reading, where it read 42° low. One at 18,000 vph and 200° whose
+  tock's unlock is lost, with a sound between its impulse and drop, gives none, where it read 16°
+  high and 2.4 ms out of beat. Streamed as the phone runs them, five such levers 20 to 35% unequal
+  showed amplitudes 17 to 73° low in 7 of their 8 readings before, and none is shown wrong now.
 - **Watches that do not hold still.** A simulated lever with each beat 0.5 ms off the grid, which
   the pipeline finds irregular, keeps its amplitude, 269.7° against 270°, stated at ±0.8° where its
   draws alone say ±0.2°, and shows no beat error. One swinging by 30° either way every 40 s, too
-  fast for 10 s blocks to follow, reads its amplitude 10° high; a quarter of its draws take another
-  sound, and nothing is shown.
+  fast for 10 s blocks to follow, reads its amplitude 10° high; a quarter of its draws find no
+  reading, most because a beat's first sound lies where the other beat's impulse does, and nothing
+  is shown. Before 1 December those draws mostly took another sound.
+- **A real lever with unequal lift.** Lawrence's ETA 2836-2 on 30 November, not published: 5
+  minutes in Safari at full wind, dial up, at 50°. Its tick took 8.2 ms from unlock to drop and its
+  tock 7.0 ms, 1.17 apart at first and 1.21 by the end, where his capture of 14 November took 7.49
+  and 7.50 ms. Replayed as the phone ran it, the code before 1 December showed the amplitude in 14
+  of its 33 readings: 261° to 263° until 109 s, then a dash while the drops lay more than 1.18
+  apart, but 180.6° ±0.3 at 129 s and 183° to 184° from 290 s, timed to a sound 3.5 ms after each
+  drop, and 257° and 262° at 210 and 219 s, timed to another tock sound, where its drops give 271°
+  and 272°. The phone ended on 183° ±0.4. Now 32 of the 33 are shown, all but the first, which
+  waits for a second block: 260.6° to 275.1°, ending on 269.4°. The beat error, from the unlocks
+  that every pairing shares, was right before too, 0.69 ms on the phone, but was hidden whenever no
+  pair was found; now it is shown in all 33, 0.62 to 0.81 ms.
 
 The limits so far:
 
@@ -314,6 +346,20 @@ The limits so far:
   less precisely or held back: the two readings were 0.12 ms apart with 0.3 ms of scatter in the
   prototype. Over the first and last seven beats of a stretch the trend has timestamps on one side
   only and lags a rate that is changing, by up to 0.03 ms in the tests.
+- **A lever whose beats differ by more than 30% gets no amplitude or beat error,** nor does one
+  30% unequal at 154° and below or 319° and above, where one of its beats lies more than 10% beyond
+  the believable times. Beyond 50% a quieter pair is taken again and read wrong: in a unit test, a
+  lever whose drops lie 1.6 apart. One of Lawrence's Omega captures has a louder believable pair
+  1.55 apart, which a wider limit would refuse. A lever 30% unequal at 150° can have the unlock of
+  its longer beat 0.2 ms inside the quiet stretch before it; the stretch was left where it was so
+  that no reading moves.
+- **The lost-unlock check costs some levers with unequal lift their readings,** when the two
+  beats' times from unlock to lock differ by the time from unlock to impulse, to within 0.3 ms.
+  With 2.4 ms to the impulse at 28,800 vph, a lever 25% unequal gets no reading from 166° to 212°
+  and one 30% unequal from 194° to 248°. Every simulated reading it refused had been read 20° to
+  27° low before. In the recordings no first sound comes within 1.21 ms of a sound of the other
+  beat; Lawrence's ETA would reach it only near 160°. A lever that has lost one unlock and is
+  unequal as well may not be seen by it.
 - **A stretch under 20 s has one block and nothing to line up on.** A made-up watch of 15 s
   whose amplitude falls by 36° reads it 6.5° low, at a scatter of 2.0°. Since 27 November the
   first reading in real time, after a lock or a restart, has 15 s of beats, so its amplitude is
@@ -642,6 +688,12 @@ Known limits of the real-time pipeline:
   it is (decided by Lawrence on 29 November 2026).
 - The amplitude and beat error give way to noise long before the rate does (see "In noise" above),
   and a faint watch may not lock in noise at all.
+- When the watch is put back by the phone, the new lock can show a rate far out, with a tight
+  uncertainty, for about 14 s (issue 40, open). In Lawrence's capture of 30 November, the lock found
+  at 161.2 s showed -13.69 s/day ±5.41, then +29.97 ±2.36 at 165.3 s, and +0.4 to +0.9 only from
+  175.6 s, the watch running at about +0.2. The timestamps its analysis gave for 153 to 160 s lie 2
+  to 4 ms off the watch's later line, most likely another of each beat's sounds being loudest until
+  the watch settled. The code before pull request 66 does the same.
 
 ## The screen: amplitude, beat error and the names of the beats
 
@@ -664,7 +716,7 @@ dash with the reason under it:
 | changed: reading again | the gaps between the timed beats stepped, as when the watch is adjusted, and both readings start again from the beats after the step, for 15 s or more (since 27 November) |
 | beats too faint | a beat type's timestamps each average several cycles, so no single beat can be placed |
 | too few clear beats | a lock old enough to have them has fewer than 10 confident beats of a type |
-| sounds not found | no unlock, or no lock to pair with it, in the averaged beats |
+| sounds not found | no unlock, or no lock to pair with it, in the averaged beats; or two pairs that could each be the lock; or a first sound where the other beat has its impulse, as when an unlock is lost |
 | check the lift angle | the two beats' mean time from the first sound to the lock gives no amplitude between 150° and 330° at the lift angle set |
 | sounds not clear enough | more than 5% of the draws did not find the same sounds |
 | readings too scattered | the draws scatter by more than 0.1 ms, or 5° |
@@ -1077,8 +1129,15 @@ Lawrence ran these on his iPhone with the site as merged from pull request 60, i
   behaved as before.
 - **After pull request 66,** on 29 November: the ETA demo ended on +1.7 s/day ±0.05, 266° ±0.7 and
   0.27 ms ±0.03 over 20 s, and the Omega demo on +0.9 s/day ±0.09, 288° ±1.1 and 0.32 ms ±0.04 over
-  51 s, as in Node, where both read the same before and after it. The steps with the watch lifted
-  off are still to come.
+  51 s, as in Node, where both read the same before and after it. On 30 November, the Omega live
+  at co-axial and 36° for 201 s: both readings from shortly after 30 s; at 60 s Lawrence picked up
+  the phone and walked away with it, and the beats went grey almost at once and the amplitude and
+  beat error to a dash a few seconds later; with the phone back, all returned; about 130 s in he
+  took the watch away quietly instead, with the same result; with the watch back, it ended on
+  +0.2 s/day ±0.08, 288° ±0.7 and 0.30 ms ±0.01. Replayed in Node from his capture, which is not
+  published, all three readings went to a dash together about 5 s after the watch's last clear beat
+  both times, at 65.5 and 146.2 s, where the code before pull request 66 kept the amplitude to
+  79.8 s and the rate to 80.1 s. Lawrence counted issue 38 as fixed.
 
 ## Live microphone
 
