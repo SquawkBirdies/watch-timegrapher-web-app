@@ -327,13 +327,34 @@ What has been checked, on a computer:
   drop, and 257° and 262° at 210 and 219 s, timed to another tock sound, where its drops give 271°
   and 272°. The phone ended on 183° ±0.4. Now 32 of the 33 are shown, all but the first, which
   waits for a second block: 260.6° to 275.1°, ending on 269.4°. The beat error, from the unlocks
-  that every pairing shares, was right before too, 0.69 ms on the phone, but was hidden whenever no
-  pair was found; now it is shown in all 33, 0.62 to 0.81 ms.
+  that every pairing shares, did not depend on the pairing: 0.69 ms on the phone before, but hidden
+  whenever no pair was found; now it is shown in all 33, 0.62 to 0.81 ms. How near that is to the
+  watch's own beat error is in doubt: see the limits below.
 
 The limits so far:
 
 - **The gates limit a reading's scatter, not its error,** as the co-axial shown 0.14 ms off
   says. A stated scatter counts how the beats differ within the reading, and nothing else.
+- **The beat error can differ between captures of one watch by far more than its stated scatter**
+  (issue 42, open). It is timed from where each beat's unlock starts, taken halfway up the sound's
+  rise in energy, so it depends on the sound's shape. Lawrence's ETA 2836-2 read 0.23 to 0.27 ms
+  on 14 November, 0.62 to 0.81 ms on 30 November and 0.08 to 0.14 ms on 1 December, each reading
+  stated at about ±0.02 to ±0.05 ms; the last two were 5 minutes in Safari, dial up at full wind,
+  and are not published. Its tick's unlock rises sharply and its tock's over about 1 ms. Read
+  whole, minute by minute, on 30 November its beat error moved from 0.61 to 0.80 ms and back to
+  0.70, but held at 0.36 to 0.38 ms with the start taken a fifth of the way up. Taken there, the
+  days still differ: 0.17, 0.36 to 0.38 and 0.05 to 0.07 ms. The gap between its locks, which
+  hardly depends on where a start is taken, was 0.57 to 0.61 ms on both dial-up days (0.29 ms on
+  14 November, whose position was not recorded); between those two days, with starts taken a fifth
+  of the way up, the tick's time from unlock to lock fell from about 8.0 to 7.75 ms and the tock's
+  stayed at 7.1 ms. So the place where the tick's unlock is found most likely moved, and not the
+  watch's beat, but the sound alone cannot tell which figure is the watch's. On the Omega and the
+  Mitoma the beat error moves by 0.09 ms or less between starts taken halfway and a fifth of the
+  way up. A simulated lever whose tock's unlock rises over 1 ms reads its beat error 0.17 ms high,
+  and 0.11 ms high with the start taken a tenth of the way up. Nothing was changed for it
+  (decided by Lawrence Fan on 1 December): taking every start a fifth of the way up ends the drift
+  within a capture but leaves the days apart, and about doubles the beat error's scatter on
+  simulated co-axials (median ±0.042 to ±0.079 ms).
 - **The placement check counts the shift it can see, and cannot tell beats that scatter from
   timestamps that do.** It compares two ways of placing the beats, not a reading with the truth: on
   the six faint co-axials above the worst beat error is still 1.8 times its stated scatter off. A
