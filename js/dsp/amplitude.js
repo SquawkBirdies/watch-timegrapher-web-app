@@ -49,6 +49,35 @@ import {
 export const MIN_BEATS = 10;
 /** The two beats' times from unlock to lock agree within this ratio. */
 export const MAX_LIFT_RATIO = 1.18;
+/**
+ * The pair made of each beat's loudest sound may differ by up to this ratio instead. A lever
+ * whose two beats have unequal lift takes longer from unlock to lock in one beat: an ETA 2836-2
+ * captured on 30 November 2026 took 8.2 and 7.0 ms, a ratio of 1.17 to 1.21 as the run went on,
+ * where on 14 November it had taken 7.49 and 7.50. Its drops, the loudest sound of each beat,
+ * were refused above 1.18, and a quieter sound 3.5 ms after each drop was paired instead, giving
+ * 181 to 185 degrees where it had 261 to 275 (issue 41 of the investigation). Only the loudest
+ * pair is allowed the wider ratio: allowed to every pair, a co-axial's impulse and the other
+ * beat's moderate sound, 1.27 apart, outscored its locks in a simulated faint co-axial.
+ */
+export const MAX_LOUDEST_LIFT_RATIO = 1.3;
+/**
+ * A believable pair that its ratio refused but that lies within this ratio, and that is louder
+ * than the pair taken, leaves the lock unsure, and no pair is taken. Without it, a lever whose
+ * beats differ by more than MAX_LOUDEST_LIFT_RATIO had the sound after each drop taken for its
+ * lock, as the ETA did, and every resample took it too. Among the recordings, only one of
+ * Lawrence's Omega captures has such a pair, at 1.55, beyond this.
+ */
+export const UNSURE_LIFT_RATIO = 1.5;
+/**
+ * When a beat's first sound lies within this many milliseconds of a sound that the other beat
+ * has between its unlock and its lock, both timed back from their locks, the first sound is
+ * most likely that beat's impulse and its unlock was lost. The ratio alone refused that only
+ * while the time from impulse to lock lay far enough below the time from unlock to lock: a
+ * simulated lever at 18,000 vph and 200 degrees with its tock's unlock lost read 16 degrees
+ * high. Such a first sound lies within 0.06 ms of the other beat's impulse; in the recordings,
+ * no first sound comes within 1.21 ms of a sound of the other beat.
+ */
+export const LOST_UNLOCK_MS = 0.3;
 /** Smallest believable amplitude, in degrees. */
 export const MIN_AMPLITUDE = 150;
 /**
@@ -63,6 +92,10 @@ export const MAX_AMPLITUDE = 330;
  * them crosses it while the mean, which the amplitude comes from, does not. Two beats within
  * MAX_LIFT_RATIO of each other lie within 8.3% of their mean, so this never refuses a pair that
  * the ratio allows; it holds a lined-up sound, which the ratio does not check, near its place.
+ * The loudest pair, allowed up to MAX_LOUDEST_LIFT_RATIO, lies within 13% of its mean, so a
+ * lever whose beats lie more than 1.22 apart can be refused near the ends of the range: 1.3
+ * apart, at 154 degrees and below and at 319 and above. This is left at 10% so that no lined-up
+ * sound is held any less near its place.
  */
 export const LIFT_LEEWAY = 0.1;
 /**
@@ -70,6 +103,10 @@ export const LIFT_LEEWAY = 0.1;
  * in milliseconds. A co-axial's longer beat lies beyond that mean by up to 8.3% of it, the most
  * MAX_LIFT_RATIO allows: at 18,000 vph, 36 degrees of lift and 150 degrees of amplitude, 1.3 ms,
  * or 0.7 ms for two beats 10% apart like the Omega's. Its unlock still comes after the stretch.
+ * A lever's loudest pair, allowed up to MAX_LOUDEST_LIFT_RATIO, lies up to 13% beyond it: at
+ * 28,800 vph, 50 degrees and 150 degrees of amplitude, 1.7 ms, so the longer beat's unlock of a
+ * lever 30% unequal at the very bottom of the range can lie 0.2 ms inside the stretch. The margin
+ * is kept so that the stretch, and with it every reading, stays where it was.
  */
 export const QUIET_MARGIN_MS = 1.5;
 /** Shortest quiet stretch, in milliseconds, from which a beat's background can be judged. */
@@ -134,10 +171,14 @@ export const TREND_BEATS = 15;
  * - `lift-range`: the two beats' mean time from the first sound to the lock is not believable for
  *   a watch
  * - `no-middle-sound`: nothing lies between the first sound and the lock, so the first may be the impulse
+ * - `unsure-pair`: a louder believable pair lies beyond the ratio that the pair taken keeps to,
+ *   within UNSURE_LIFT_RATIO, so either could be the lock
+ * - `lost-unlock`: a beat's first sound lies where the other beat has a sound between its unlock
+ *   and its lock, timed back from their locks, so it is most likely the impulse
  * - `lined-few-blocks`: lined up, a sound was placed in fewer than two blocks (only in a resample)
  * - `lined-lost`: no sound was found in the lined-up average
  * - `lined-far`: the lined-up sound lies more than LINED_NEAR_MS from the plain average's
- * @typedef {'few-beats'|'averaged'|'short-stretch'|'few-sounds'|'no-pair'|'lift-range'|'no-middle-sound'|'lined-few-blocks'|'lined-lost'|'lined-far'} NoReading
+ * @typedef {'few-beats'|'averaged'|'short-stretch'|'few-sounds'|'no-pair'|'lift-range'|'no-middle-sound'|'unsure-pair'|'lost-unlock'|'lined-few-blocks'|'lined-lost'|'lined-far'} NoReading
  */
 
 /**
@@ -253,6 +294,8 @@ export const TREND_BEATS = 15;
  *   seeded draws
  * @property {boolean} [placementCheck] false leaves the placement check out, as before it was
  *   added; `measureSounds` and the real-time stage make it otherwise
+ * @property {boolean} [unequalLift] false pairs the sounds as before 1 December 2026
+ *   (`pairBeats`)
  * @property {StackedBeats|null} [onTrend] the same beats placed on the trend of their timestamps
  *   (`trendBeats`): given, the beat error and the amplitude are read a second time from them
  *   once the resamples have given them a scatter, and each difference is added to its scatter
@@ -362,18 +405,22 @@ export function amplitudeOf(liftAngle, bph, liftMs) {
 /**
  * Choose the unlock and the lock of each beat. The unlock is a beat's first sound. The lock is
  * chosen for both beats together: among the later sounds, the pair whose times from the unlock
- * agree within MAX_LIFT_RATIO and whose quieter member, against its own beat's loudest sound,
- * is loudest.
+ * agree within MAX_LIFT_RATIO, or MAX_LOUDEST_LIFT_RATIO for the pair of each beat's loudest
+ * sound, and whose quieter member, against its own beat's loudest sound, is loudest.
  * @param {Sound[]} tick the sounds of the averaged tick, in order of time
  * @param {Sound[]} tock and of the tock
  * @param {number} bph
  * @param {number} liftAngle
+ * @param {{unequalLift?: boolean}} [options] `unequalLift: false` chooses as before 1 December
+ *   2026: every pair held to MAX_LIFT_RATIO, and neither an unsure pair nor a lost unlock
+ *   refused
  * @returns {{pair: Pair|null, why: NoReading|null, refusedLiftMs: [number, number]|null}}
  */
-export function pairBeats(tick, tock, bph, liftAngle) {
+export function pairBeats(tick, tock, bph, liftAngle, options = {}) {
   /** @param {NoReading} why @param {[number, number]|null} [refusedLiftMs] */
   const none = (why, refusedLiftMs = null) => ({ pair: null, why, refusedLiftMs });
   if (tick.length < 2 || tock.length < 2) return none('few-sounds');
+  const unequal = options.unequalLift !== false;
   const limits = liftLimits(bph, liftAngle);
   /** @param {number} t0 @param {number} t1 */
   const believable = (t0, t1) => liftsBelievable(t0, t1, limits) === null;
@@ -383,12 +430,19 @@ export function pairBeats(tick, tock, bph, liftAngle) {
   /** @typedef {{score: number, a: Sound, b: Sound, t0: number, t1: number}} Candidate */
   let best = /** @type {Candidate|null} */ (null);
   let bestBelievable = /** @type {Candidate|null} */ (null);
+  // The loudest believable pair that its ratio refused, within UNSURE_LIFT_RATIO.
+  let refused = /** @type {Candidate|null} */ (null);
   for (const a of tick.slice(1)) {
     for (const b of tock.slice(1)) {
       const t0 = a.onsetMs - f0.onsetMs;
       const t1 = b.onsetMs - f1.onsetMs;
-      if (Math.max(t0, t1) / Math.min(t0, t1) > MAX_LIFT_RATIO) continue;
+      const ratio = Math.max(t0, t1) / Math.min(t0, t1);
       const score = Math.min(a.level / top0, b.level / top1);
+      const loudest = unequal && a.level === top0 && b.level === top1;
+      if (ratio > (loudest ? MAX_LOUDEST_LIFT_RATIO : MAX_LIFT_RATIO)) {
+        if (unequal && ratio <= UNSURE_LIFT_RATIO && believable(t0, t1) && (!refused || score > refused.score)) refused = { score, a, b, t0, t1 };
+        continue;
+      }
       if (!best || score > best.score) best = { score, a, b, t0, t1 };
       if (believable(t0, t1) && (!bestBelievable || score > bestBelievable.score)) bestBelievable = { score, a, b, t0, t1 };
     }
@@ -406,7 +460,26 @@ export function pairBeats(tick, tock, bph, liftAngle) {
     if (!bestBelievable || !(bestBelievable.a.level > f0.level && bestBelievable.b.level > f1.level)) return none('lift-range', [best.t0, best.t1]);
     chosen = bestBelievable;
   }
+  // A louder pair that its ratio refused may be the lock of a lever more unequal than the ratio
+  // allows; the pair taken is then a quieter sound after each drop, and every draw of the beats
+  // takes it too, so the resamples cannot see the error.
+  if (refused && refused.score > chosen.score) return none('unsure-pair');
   const { a, b, t0, t1 } = chosen;
+  if (unequal) {
+    // A beat whose unlock is lost begins at its impulse, which lies, timed back from the lock,
+    // where the other beat has its impulse. A beat heard whole begins at its unlock, which lies
+    // there only when the two beats' times from unlock to lock differ by about the time from
+    // unlock to impulse: such a lever gets no reading over a band of amplitudes, 166 to 212
+    // degrees for a simulated lever 25% unequal at 28,800 vph, 194 to 248 for one 30% unequal.
+    const beats = [tick, tock];
+    const locks = [a, b];
+    for (const j of [0, 1]) {
+      const k = 1 - j;
+      const first = beats[j][0].onsetMs - locks[j].onsetMs;
+      const inside = beats[k].slice(1).filter((e) => e.onsetMs < locks[k].onsetMs);
+      if (inside.some((e) => Math.abs(e.onsetMs - locks[k].onsetMs - first) < LOST_UNLOCK_MS)) return none('lost-unlock');
+    }
+  }
   // Both escapements make a sound between the unlock and the lock in each beat: the lever its
   // impulse, the co-axial its impulse in one beat and a sound 4.2 ms after the unlock in the
   // other. That sound is louder than the unlock, so when the unlock is heard it is heard too.
@@ -808,7 +881,7 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
   out.ms = ms;
   out.weights = weights;
   out.beats = averaged;
-  const { pair, why, refusedLiftMs } = pairBeats(averaged[0].sounds, averaged[1].sounds, bph, liftAngle);
+  const { pair, why, refusedLiftMs } = pairBeats(averaged[0].sounds, averaged[1].sounds, bph, liftAngle, options);
   if (!pair) return { ...out, why, refusedLiftMs };
   out.pair = pair;
   yield;
@@ -825,7 +898,7 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
    * @type {(d0: Int32Array|null, d1: Int32Array|null) => Generator<void, Places | NoReading, void>}
    */
   let read = function* (d0, d1) {
-    const found = pairBeats(findSounds(curveOf(0, d0), ms, quiet).sounds, findSounds(curveOf(1, d1), ms, quiet).sounds, bph, liftAngle);
+    const found = pairBeats(findSounds(curveOf(0, d0), ms, quiet).sounds, findSounds(curveOf(1, d1), ms, quiet).sounds, bph, liftAngle, options);
     return found.pair ? placesOf(found.pair) : /** @type {NoReading} */ (found.why);
   };
   let whole = placesOf(pair);

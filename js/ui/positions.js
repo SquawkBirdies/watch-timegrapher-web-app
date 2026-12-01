@@ -53,6 +53,7 @@ const FULL_WINDOW_TOLERANCE_SECONDS = 0.01;
 /** Every reason a stored reading may carry. */
 const GAPS = /** @type {ReadonlyArray<ReadingGap>} */ ([
   'unmeasured', 'coaxial', 'waiting', 'changed', 'one-block', 'few-beats', 'averaged', 'short-stretch', 'few-sounds', 'no-pair', 'lift-range', 'no-middle-sound',
+  'unsure-pair', 'lost-unlock',
   'lined-few-blocks', 'lined-lost', 'lined-far', 'unchecked', 'failing', 'irregular', 'halfway', 'scatter', 'unplaced', 'placement',
 ]);
 
