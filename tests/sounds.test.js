@@ -352,6 +352,69 @@ test('a quieter believable pair is not taken when it is no louder than the first
   assert.equal(pairBeats(three, two, 28800, 50).why, 'no-middle-sound', 'in one beat is enough');
 });
 
+test('a lever whose two beats take different times from unlock to lock is paired on its drops, the loudest sound of each beat, up to 1.3 apart; as before, the sounds after the drops were taken', () => {
+  // Issue 41 of the investigation: Lawrence's ETA 2836-2 on 30 November 2026, its averaged beats
+  // timed back from the drop, near the end of five minutes: the tick 7.95 ms from unlock to drop,
+  // the tock 6.57, a ratio of 1.21, and a sound 3.5 ms after each drop, 6 to 8 dB under it.
+  const tick = soundsAt([[-7.95, 316], [-5.55, 1585], [-4.1, 1259], [0, 12589], [3.46, 1995]]);
+  const tock = soundsAt([[-6.57, 398], [-5.12, 3981], [-2.12, 316], [0, 12589], [3.58, 3162]]);
+  const { pair, why } = pairBeats(tick, tock, 28800, 50);
+  assert.equal(why, null);
+  assert.ok(pair && pair.lock[0] === tick[3] && pair.lock[1] === tock[3]);
+  assertClose(pair ? pair.liftMs : [], [7.95, 6.57], 1e-12, 'unlock to drop');
+  assert.ok(Math.abs(amplitudeOf(50, 28800, 0.5 * (7.95 + 6.57)) - 274) < 1);
+  // Held to 1.18, the drops were refused, and the sounds after them, 11.41 and 10.15 ms from the
+  // unlocks, 1.12 apart and believable, were taken: 185 degrees, where the watch had 274.
+  const before = pairBeats(tick, tock, 28800, 50, { unequalLift: false });
+  assert.ok(before.pair && before.pair.lock[0] === tick[4] && before.pair.lock[1] === tock[4]);
+  assert.ok(Math.abs(amplitudeOf(50, 28800, 0.5 * (before.pair.liftMs[0] + before.pair.liftMs[1])) - 185) < 1);
+  // At the start of the five minutes the two beats lay 1.17 apart, and were paired either way.
+  const start = soundsAt([[-8.2, 316], [-5.55, 1585], [-4.1, 1259], [0, 12589], [3.46, 1995]]);
+  const early = soundsAt([[-7.0, 398], [-5.12, 3981], [-2.12, 316], [0, 12589], [3.58, 3162]]);
+  for (const options of [{}, { unequalLift: false }]) {
+    const p = pairBeats(start, early, 28800, 50, options).pair;
+    assertClose(p ? p.liftMs : [], [8.2, 7.0], 1e-12, `unlock to drop, ${JSON.stringify(options)}`);
+  }
+});
+
+test('when a louder believable pair lies beyond its ratio but within 1.5, the lock is unsure and no pair is taken, rather than a quieter one', () => {
+  // A lever 35% unequal, beyond 1.3: its drops lie 9.4 and 6.96 ms after the unlocks. The tick's
+  // drop and the tock's sound 3 ms after its drop lie 1.06 apart, and were taken: 206 degrees,
+  // where the watch has 244, and every draw of the beats took them too.
+  const tick = soundsAt([[-9.4, 20], [-7.0, 60], [0, 400], [3, 60]]);
+  const tock = soundsAt([[-6.96, 20], [-4.56, 60], [0, 400], [3, 60]]);
+  assert.deepEqual(pairBeats(tick, tock, 28800, 50), { pair: null, why: 'unsure-pair', refusedLiftMs: null });
+  const before = pairBeats(tick, tock, 28800, 50, { unequalLift: false });
+  assert.ok(before.pair && before.pair.lock[0] === tick[2] && before.pair.lock[1] === tock[3]);
+  assert.ok(Math.abs(amplitudeOf(50, 28800, 0.5 * (before.pair.liftMs[0] + before.pair.liftMs[1])) - 206) < 1);
+  // Beyond 1.5 the louder pair no longer counts against the quieter one, and the quieter pair is
+  // taken again: a lever whose drops lie 1.6 apart is read wrong. One of Lawrence's Omega
+  // captures has a louder believable pair at 1.55, which a wider limit would refuse.
+  const further = soundsAt([[-11.1, 20], [-8.7, 60], [0, 400], [3, 60]]);
+  assert.equal(pairBeats(further, tock, 28800, 50).why, null);
+});
+
+test('a beat whose first sound lies where the other beat has its impulse, timed back from their locks, has lost its unlock and is not paired', () => {
+  // A lever at 18,000 vph and 200 degrees whose tock's unlock is lost: its first sound is its
+  // impulse, 2.4 ms after where the unlock would be. Timed from it, the tock is 1.18 shorter than
+  // the tick, just within the ratio, and the pair read 217 degrees.
+  const tick = soundsAt([[-15.95, 20], [-13.55, 60], [-11.45, 40], [0, 400]]);
+  const lost = soundsAt([[-13.55, 60], [-11.45, 40], [0, 400]]);
+  assert.deepEqual(pairBeats(tick, lost, 18000, 50), { pair: null, why: 'lost-unlock', refusedLiftMs: null });
+  assert.equal(pairBeats(lost, tick, 18000, 50).why, 'lost-unlock', 'in either beat');
+  const before = pairBeats(tick, lost, 18000, 50, { unequalLift: false });
+  assert.ok(before.pair);
+  assert.ok(Math.abs(amplitudeOf(50, 18000, 0.5 * (before.pair.liftMs[0] + before.pair.liftMs[1])) - 217) < 1);
+  // The cost: a lever heard whole whose two beats' times differ by about its time from unlock to
+  // impulse has its tock's unlock where the tick's impulse is. A simulated lever 25% unequal at
+  // 200 degrees: the tock's unlock 0.14 ms from the tick's impulse.
+  const whole = [soundsAt([[-11.1, 20], [-8.71, 60], [0, 400]]), soundsAt([[-8.85, 20], [-6.45, 60], [0, 400]])];
+  assert.equal(pairBeats(whole[0], whole[1], 28800, 50).why, 'lost-unlock');
+  // 0.3 ms away, it is paired.
+  const apart = soundsAt([[-9.02, 20], [-6.62, 60], [0, 400]]);
+  assert.equal(pairBeats(whole[0], apart, 28800, 50).why, null);
+});
+
 /**
  * Timestamps of ticks on even beat numbers and tocks on odd ones.
  * @param {number} count beats of each type
@@ -654,7 +717,7 @@ test('the placement check reads the beat error and the amplitude a second time w
   assert.equal(trendBeats(watch.rows, watch.envelopeRate, watch.beats.map((b) => ({ ...b, ok: b.ok.map((_, i) => (i < 9 ? 1 : 0)) })), watch.toPosition).why, 'few-beats');
 });
 
-test('timestamps that are late for one tock in three move the beat error by more than twice what the resamples say, and the stated scatter then covers the shift; 1.2 ms late, both readings are wrong, their draws agree, and both are held back', () => {
+test('timestamps that are late for one tock in three move the beat error by more than twice what the resamples say, and the stated scatter then covers the shift; 1.2 ms late, no pair is taken, and paired as before both readings were wrong, their draws agreed, and both were held back', () => {
   const { watch, reading: steadyReading } = steadyWatch();
   assert.ok(steadyReading.unlockGapMs !== null && steadyReading.amplitude !== null && steadyReading.placement && steadyReading.placement.unlockGapMs !== null);
   // What the beats on the trend read when no timestamp is late.
@@ -676,9 +739,16 @@ test('timestamps that are late for one tock in three move the beat error by more
   assert.deepEqual([s.showBeatError, s.beatErrorHeld, s.showAmplitude], [true, null, true]);
   assert.ok(Math.abs(s.amplitude - steadyReading.amplitude) < 0.1);
 
-  // 1.2 ms late: the early copy of the unlock is taken for the unlock itself, the reading is on
-  // the wrong side of zero and the draws agree on it to 0.01 ms. Only the check holds it back.
-  const far = measureSounds(watch.rows, watch.envelopeRate, withLateTocks(1.2), watch.bph, 50, watch.toPosition);
+  // 1.2 ms late: the early copy of the tock's unlock is its first sound, and its unlock proper
+  // lies between that and the lock, where the tick's unlock lies, timed back from the locks, as
+  // a lost unlock leaves it. No pair is taken.
+  const refused = measureSounds(watch.rows, watch.envelopeRate, withLateTocks(1.2), watch.bph, 50, watch.toPosition);
+  assert.equal(refused.why, 'lost-unlock');
+  assert.ok(refused.unlockGapMs === null && refused.amplitude === null);
+  // Paired as before 1 December 2026, the early copy was taken for the unlock itself, the reading
+  // is on the wrong side of zero and the draws agree on it to 0.01 ms. Only the placement check
+  // holds it back.
+  const far = measureSounds(watch.rows, watch.envelopeRate, withLateTocks(1.2), watch.bph, 50, watch.toPosition, { unequalLift: false });
   assert.ok(far.unlockGapMs !== null && far.amplitude !== null && far.scatter && far.placement && far.placement.unlockGapMs !== null);
   assert.ok(far.unlockGapMs < -0.7 && far.placement.resampledScatterMs < 0.02 && far.failing === 0, `read ${far.unlockGapMs} +-${far.placement.resampledScatterMs} ms`);
   assert.ok(Math.abs(far.placement.unlockGapMs - onTrend) < 0.006, `the second reading ${far.placement.unlockGapMs} ms`);

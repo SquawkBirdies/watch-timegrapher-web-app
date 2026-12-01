@@ -18,7 +18,7 @@ import { tickByLift } from '../js/dsp/names.js';
 /**
  * @typedef {import('./helpers/balance.js').BalanceWatchOptions} BalanceWatchOptions
  * @typedef {import('./helpers/balance.js').BeatSound} BeatSound
- * @typedef {{name: string, group: string, liftAngle: number, make: () => BalanceWatchOptions}} Watch
+ * @typedef {{name: string, group: string, liftAngle: number, make: () => BalanceWatchOptions, reading?: import('../js/dsp/amplitude.js').ReadOptions}} Watch
  */
 
 /**
@@ -47,7 +47,7 @@ function simulated(watch) {
   if (!run) {
     const options = watch.make();
     const made = synthesizeBalanceWatch(options);
-    const analysis = analyze(made.channels, made.sampleRate, { bph: options.bph, liftAngle: watch.liftAngle });
+    const analysis = analyze(made.channels, made.sampleRate, { bph: options.bph, liftAngle: watch.liftAngle, sounds: watch.reading });
     assert.ok(analysis.sounds);
     // The pipeline calls whichever beat comes first in its first cycle the tick. The truth
     // counts beats from the first one made, so its even beats may be either.
@@ -232,6 +232,82 @@ test('a simulated lever whose unlock is too faint to find gives no reading, rath
 test('a simulated lever whose impulse cannot be heard gives no reading either: the cost of refusing a beat with nothing between', () => {
   const run = lever('lever impulse missing', () => leverWatch({ sounds: leverSounds({ impulseDb: -10 }), restOffsetDeg: 1.7, seed: 1 }));
   assert.equal(run.sounds.why, 'no-middle-sound');
+});
+
+// Issue 41 of the investigation: levers whose two beats have unequal lift, as Lawrence's ETA had
+// on 30 November 2026, and one that has lost one beat's unlock. Each is also read as the stage
+// paired before 1 December (`unequalLift: false`), to show why the pairing changed.
+
+/**
+ * A lever whose tick lifts `ratio` times as far as its tock, 50 degrees on average, split
+ * evenly between unlocking and locking.
+ * @param {number} ratio
+ * @returns {{unlockDeg: [number, number], lockDeg: [number, number]}}
+ */
+function unequalLift(ratio) {
+  const [tick, tock] = [(100 * ratio) / (1 + ratio), 100 / (1 + ratio)];
+  return { unlockDeg: [tick / 2, tock / 2], lockDeg: [tick / 2, tock / 2] };
+}
+
+/**
+ * A lever outside the 46, read as the stage paired before 1 December 2026.
+ * @param {string} name
+ * @param {() => BalanceWatchOptions} make
+ */
+const leverAsBefore = (name, make) => simulated({ name: `${name}, as before`, group: name, liftAngle: 50, make, reading: { unequalLift: false } });
+
+test('a simulated lever whose tick takes 25% longer from unlock to drop than its tock, with a sound 3 ms after each drop, is read from its drops; as before, the tock was timed to the sound after its drop and read 42 degrees low', () => {
+  const make = () => leverWatch({ amplitude: 260, seed: 1, ...unequalLift(1.25), sounds: leverSounds({ afterDrop: { delayMs: 3, db: 18 } }) });
+  const run = lever('lever 25% unequal', make);
+  assertReadsTruth(run, LEVER);
+  assert.ok(run.sounds.showBeatError && run.sounds.showAmplitude);
+  // The drops lie 1.25 apart, beyond 1.18. The tick's drop and the tock's sound after its drop
+  // lie within it and were taken; the beat error, from the unlocks, was right all the same.
+  const before = leverAsBefore('lever 25% unequal', make);
+  const s = before.sounds;
+  assert.ok(s.liftMs && s.amplitude !== null && s.unlockGapMs !== null);
+  assert.ok(Math.abs(s.liftMs[0] - run.liftMs[0]) < 0.05 && Math.abs(s.liftMs[1] - run.liftMs[1] - 3) < 0.1, `unlock to lock ${s.liftMs}, truly ${run.liftMs}`);
+  assert.ok(Math.abs(s.amplitude - run.meanAmplitude + 42) < 2, `amplitude ${s.amplitude.toFixed(1)}, truly ${run.meanAmplitude.toFixed(1)}`);
+  assert.ok(Math.abs(s.unlockGapMs - run.unlockGapMs) < 0.03);
+});
+
+test('a simulated lever 35% unequal, beyond what its drops may differ by, gives no reading rather than one timed to the sound after a drop', () => {
+  const make = () => leverWatch({ amplitude: 260, seed: 1, ...unequalLift(1.35), sounds: leverSounds({ afterDrop: { delayMs: 3, db: 18 } }) });
+  const run = lever('lever 35% unequal', make);
+  assert.equal(run.sounds.why, 'unsure-pair');
+  assert.ok(run.sounds.amplitude === null && run.sounds.beatErrorMs === null);
+  const s = leverAsBefore('lever 35% unequal', make).sounds;
+  assert.ok(s.amplitude !== null && Math.abs(s.amplitude - run.meanAmplitude + 42) < 2, `as before, amplitude ${s.amplitude}`);
+});
+
+test('a simulated lever at 18,000 vph and 200 degrees whose tock\'s unlock is lost gives no reading; as before, the tock was timed from its impulse and read 16 degrees high and 2.4 ms out of beat', () => {
+  // A fourth sound 4.5 ms after the unlock lies between the impulse and the drop, so the check
+  // for nothing between does not see the loss. Timed from the impulse, the tock lies 1.18 from
+  // the tick, just within the ratio.
+  const middle = /** @type {BeatSound} */ ({ after: 'unlock', delayMs: 4.5, delayJitterMs: 0.1, db: 15, riseMs: 0.12, decayMs: 0.5, band: [5000, 22000] });
+  const [tick] = leverSounds();
+  const make = () => leverWatch({ bph: 18000, amplitude: 200, seed: 1, sounds: [[...tick, middle], [{ ...tick[0], db: -20 }, tick[1], tick[2], middle]] });
+  const run = lever('lever at 18,000 vph, tock unlock lost', make);
+  assert.equal(run.sounds.why, 'lost-unlock');
+  assert.ok(run.sounds.amplitude === null && run.sounds.beatErrorMs === null);
+  const s = leverAsBefore('lever at 18,000 vph, tock unlock lost', make).sounds;
+  assert.ok(s.amplitude !== null && s.beatErrorMs !== null);
+  assert.ok(Math.abs(s.amplitude - run.meanAmplitude - 16) < 2, `as before, amplitude ${s.amplitude.toFixed(1)}, truly ${run.meanAmplitude.toFixed(1)}`);
+  assert.ok(Math.abs(s.beatErrorMs - 2.4) < 0.1, `as before, beat error ${s.beatErrorMs.toFixed(3)}`);
+});
+
+test('the cost: a simulated lever 25% unequal at 200 degrees, whose tock\'s unlock lies where its tick\'s impulse does, gives no reading, where before it gave a wrong one or none', () => {
+  // The two beats' times from unlock to drop, 11.1 and 8.9 ms, differ by about the 2.4 ms from
+  // unlock to impulse, so the tock's unlock lies within 0.3 ms of the tick's impulse, timed back
+  // from their drops: just where a lost unlock would leave the tock's first sound.
+  const make = () => leverWatch({ amplitude: 200, seed: 1, ...unequalLift(1.25) });
+  const run = lever('lever 25% unequal at 200', make);
+  assert.equal(run.sounds.why, 'lost-unlock');
+  assert.ok(run.sounds.beats && run.sounds.beats.every((b) => b.sounds.length === 3), 'unlock, impulse and drop are heard in both beats');
+  // Its drops lie 1.25 apart, beyond 1.18, so as before no pair was believable here. With a sound
+  // 3 ms after each drop, as the ETA had, the tick's drop and the sound after the tock's were
+  // paired instead, 26 degrees low (issue 41's measurements, in real time).
+  assert.equal(leverAsBefore('lever 25% unequal at 200', make).sounds.why, 'lift-range');
 });
 
 // The four checks Lawrence set on 25 November for the 46 simulated watches. A fixed limit of
@@ -442,12 +518,19 @@ test('a simulated lever whose amplitude falls from 290 to 250 degrees in 40 s is
 });
 
 test('a simulated lever swinging by 30 degrees either way every 40 s, too fast for 10 s blocks to follow, shows nothing', () => {
-  const run = lever('lever swinging every 40 s', () => leverWatch({ restOffsetDeg: 1.7, seconds: 60, amplitude: (t) => 270 + 30 * Math.sin((2 * Math.PI * t) / 40), seed: 82 }));
+  const make = () => leverWatch({ restOffsetDeg: 1.7, seconds: 60, amplitude: (t) => 270 + 30 * Math.sin((2 * Math.PI * t) / 40), seed: 82 });
+  const run = lever('lever swinging every 40 s', make);
   const s = run.sounds;
   // Its unlock is smeared within every block, so nothing is found to line up on, and the plain
-  // average reads the amplitude 10 degrees high. A quarter of the draws take another sound.
+  // average reads the amplitude 10 degrees high. A quarter of the draws find no reading: 44 of
+  // 200 because a beat's first sound lies where the other beat's impulse does, as a lost unlock
+  // leaves it, and 4 because they took another sound.
   assert.ok(s.amplitude !== null && s.failing !== null && s.otherSound !== null);
   assert.ok(s.amplitude - run.meanAmplitude > 5, `amplitude ${s.amplitude}, truly ${run.meanAmplitude}`);
-  assert.ok(s.failing > 0.1 && s.otherSound > 0.1, `failing ${s.failing}, another sound in ${s.otherSound}`);
+  assert.ok(s.failing > 0.1 && s.otherSound < 0.05, `failing ${s.failing}, another sound in ${s.otherSound}`);
   assert.deepEqual([s.showBeatError, s.beatErrorHeld, s.showAmplitude, s.amplitudeHeld], [false, 'failing', false, 'failing']);
+  // Paired as before 1 December 2026, as many draws failed, 34 of them by taking another sound.
+  const before = leverAsBefore('lever swinging every 40 s', make).sounds;
+  assert.ok(before.failing === s.failing && before.otherSound !== null && before.otherSound > 0.1, `as before, failing ${before.failing}, another sound in ${before.otherSound}`);
+  assert.deepEqual([before.beatErrorHeld, before.amplitudeHeld], ['failing', 'failing']);
 });
