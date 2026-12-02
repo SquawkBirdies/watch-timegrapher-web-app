@@ -1222,8 +1222,9 @@ second at every sensitivity setting. A block more than 3 standard deviations off
 two such blocks running that agree start the filter again from them: a sudden change is believed
 once it is seen twice. The screen and the six-position log show the filter's amplitude and its own
 uncertainty, or a dash while that uncertainty is over 5°, as after a block with no measurement, and
-when no block has come for 20 s. The filter starts again at a new lock and whenever rule B starts
-the stretch again. The beat error and the bars on the averaged beat are still the minute's.
+when readings have stopped being made and no block has come for 20 s. The filter starts again at a
+new lock and whenever rule B starts the stretch again. The beat error and the bars on the averaged
+beat are still the minute's.
 
 Every reading made feeds the filter, whether or not its own amplitude is fit to show: the minute's
 gates hold back the minute's amplitude, and the filter judges each block itself. The minute's
@@ -1254,6 +1255,18 @@ old value 16 s, a dash 21 s and 214° 38 and 39 s after, where the code before s
 after; the co-axial showed 217° ±4.1° 24 s after and 215° 35 s after, where the code before
 showed 214° 47 s after; and the co-axial's first amplitude came 17 s after the lock against 43 s.
 On the lever, then, the filter is no quicker than the minute after a sudden change in the app.
+
+On Lawrence's iPhone on 2 December, with pull request 71: the Simulator's lever moved from 270° to
+215° came back about 30 s after, its co-axial at 28,800 vph about 32 s after, its first amplitude
+about 20 s after the lock; the Omega demo showed 286° ±4.1° from about 25 s, the ETA demo 266°
+±1.0° from about 25 s, both as on a computer; and the Omega live, dial down, 287° ±1.0° by about
+32 s, kept as shown in the six-position log. The ETA live, dial down, went to a dash again and
+again with "readings too scattered". Every reading of it lines its sounds up, which costs about 4 s
+of computing on the phone, spread over twice that, and a block waits for the next reading after it
+ends, so blocks reached the filter more than 20 s after they ended and the dash after 20 s without
+a block fired, with the wrong reason. Replayed with the computing scaled to the phone's, it dashed
+for 83 of 275 s, at 281° to 297° ±0.8° otherwise. Since pull request 72 that dash waits until
+readings have stopped being made, and the replay shows no dash and the same values.
 
 On the recordings, the Omega's capture shows 286° to 291° from 16 s after the lock, where the
 minute shows 288° to 290° from 31 s, and the ETA's 264° to 266°; the three Voice Memos recordings

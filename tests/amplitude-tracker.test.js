@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { AmplitudeTracker, DRIFT_DEG, GATE, DASH_DEG, STALE_SECONDS } from '../js/dsp/amplitude-tracker.js';
-import { amplitudeOf, BLOCK_SECONDS } from '../js/dsp/amplitude.js';
+import { amplitudeOf, BLOCK_SECONDS, noReading } from '../js/dsp/amplitude.js';
 import { Pipeline } from '../js/dsp/pipeline.js';
 import { WatchStream, liftSeconds, SIMULATED_LIFT_ANGLE } from '../js/audio/simulator.js';
 import { BalanceStream, COAXIAL_LIFT_ANGLE } from '../js/audio/balance.js';
@@ -232,4 +232,42 @@ test('a simulated lever whose amplitude swings by 15 degrees either way once a m
   assert.ok(minute.kept < 0.2, `the minute keeps ${minute.kept.toFixed(2)}`);
   const stage = /** @type {NonNullable<Pipeline['sounds']>} */ (pipeline.sounds);
   assert.deepEqual([stage.track.restarts, stage.track.gated], [0, 0], 'a swing is followed, not taken for a change');
+});
+
+test('readings spread over the audio as slowly as on a phone leave no dash while they keep coming, though a block can be 30 s old when its reading reports; once readings stop being made, the value goes after 20 s, with their reason', () => {
+  // The Simulator's lever with every sound lined up, as each reading of Lawrence's ETA was on
+  // 2 December, spread by a clock the test keeps on which every step of a reading takes 4 ms:
+  // each reading then takes about 9 s of audio, as about 8 s on his iPhone. Until the fix the
+  // dash after 20 s without a block came again and again, 26 times in these 93 reports, and
+  // gave "readings too scattered".
+  const sim = new WatchStream({ bph: 28800, rate: 8, beatOffsetMs: 0.4, gain: 3, amplitude: 270, liftAngle: SIMULATED_LIFT_ANGLE, seed: 1 });
+  let ms = 0;
+  const pipeline = new Pipeline(48000, 1, { liftAngle: SIMULATED_LIFT_ANGLE, sounds: { share: 0.5, clock: () => (ms += 4), reading: { lineUp: 'always' } } });
+  /** @type {ReadingsEvent[]} */
+  const readings = [];
+  for (let i = 0; i < 120 * 48000; i += 1024) {
+    ms += (1024 / 48000) * 1e3;
+    for (const e of pipeline.push(sim.next(1024))) if (e.type === 'readings' && e.sounds) readings.push(e);
+  }
+  const stage = /** @type {NonNullable<Pipeline['sounds']>} */ (pipeline.sounds);
+  const load = stage.load();
+  assert.ok(load.lastAudioSeconds !== null && load.lastAudioSeconds > 8, `a reading spread over ${load.lastAudioSeconds} s`);
+  const followed = readings.filter((e) => e.sounds && e.sounds.track.until !== null);
+  const ages = followed.map((e) => e.t - /** @type {number} */ (e.sounds?.track.until));
+  assert.ok(Math.max(...ages) > STALE_SECONDS + 5, `blocks up to ${Math.max(...ages).toFixed(1)} s old`);
+  for (const e of followed) {
+    const t = /** @type {NonNullable<ReadingsEvent['sounds']>} */ (e.sounds).track;
+    // Each within 3 times its own uncertainty of the truth: 267.8 to 269.5 at about ±0.8.
+    assert.ok(t.amplitude !== null && t.amplitudeSd !== null && Math.abs(t.amplitude - 270) <= 3 * t.amplitudeSd, `at ${e.t.toFixed(1)} s: ${t.amplitude} ±${t.amplitudeSd} (${t.why})`);
+  }
+  // Readings then stop being made: a reading that finds no unlock is reported, and 25 s later
+  // the value has gone, with that reason.
+  const window = /** @type {[number, number]} */ (/** @type {NonNullable<ReadingsEvent['sounds']>} */ (readings[readings.length - 1].sounds).window);
+  stage.publish(noReading(28800, SIMULATED_LIFT_ANGLE, [40, 40], 'lost-unlock'), window, 0, 0);
+  const until = /** @type {number} */ (stage.track.value(0, SIMULATED_LIFT_ANGLE, 28800).until);
+  stage.now = Math.ceil((until + STALE_SECONDS - 1) * stage.fe);
+  assert.ok(stage.report(false, false).track.amplitude !== null, 'still shown within 20 s of the newest block');
+  stage.now = Math.ceil((until + STALE_SECONDS + 5) * stage.fe);
+  const gone = stage.report(false, false).track;
+  assert.deepEqual([gone.amplitude, gone.why], [null, 'lost-unlock']);
 });
