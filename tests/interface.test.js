@@ -8,11 +8,11 @@ import assert from 'node:assert/strict';
 
 import { Pipeline } from '../js/dsp/pipeline.js';
 import { synthesizeWatch, WatchStream, liftSeconds, SIMULATED_LIFT_ANGLE } from '../js/audio/simulator.js';
-import { amplitudeOf, BLOCK_SECONDS } from '../js/dsp/amplitude.js';
+import { amplitudeOf, BLOCK_SECONDS, KIND_LIFT_ANGLE } from '../js/dsp/amplitude.js';
 import { encodeWav, decodeWav } from '../js/audio/wav.js';
 import { RecordingSource } from '../js/audio/file-source.js';
 import { Player } from '../js/audio/player.js';
-import { Measurement, traceRange, ticks, formatRate, formatMs, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, soundsInWords, whyWords, liftHint, beatName, shiftEvent, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS, TRACK_BLOCK_SECONDS, COAXIAL_LIFT_LIMIT, readingsLine, stateText, irregularWarning } from '../js/ui/model.js';
+import { Measurement, traceRange, ticks, formatRate, formatMs, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, soundsInWords, whyWords, liftHint, beatName, shiftEvent, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS, TRACK_BLOCK_SECONDS, COAXIAL_LIFT_LIMIT, readingsLine, stateText, irregularWarning, escapementPrompt, SWITCH_LIFT_ANGLE } from '../js/ui/model.js';
 import { FIRST_READING_SECONDS } from '../js/dsp/soundstage.js';
 import { tickByGap, tickByLift, NAME_SD } from '../js/dsp/names.js';
 import { clean, DEFAULTS, SETTINGS_KEY, DIALOG_SETTINGS, withDialogDefaults, settingsChange } from '../js/store.js';
@@ -123,9 +123,9 @@ test('the lift angle reaches the stage that reads the sounds inside the beats, w
   assert.deepEqual(pipeline.push([new Float32Array(4096)]), []);
 });
 
-test('the fine print says what the stage costs, and gives the pipeline\'s own reason when a reading is not shown', () => {
+test('the fine print says what the stage costs, gives the pipeline\'s own reason when a reading is not shown, and what the latest reading said of the escapement', () => {
   /** @type {import('../js/dsp/soundstage.js').StageLoad} */
-  const load = { seconds: 7.5, readings: 3, lastSeconds: 3.14, lastAudioSeconds: 8.4, longestStepSeconds: 0.01 };
+  const load = { seconds: 7.5, readings: 3, again: 0, lastSeconds: 3.14, lastAudioSeconds: 8.4, longestStepSeconds: 0.01 };
   /** @param {Partial<import('../js/dsp/soundstage.js').SoundsReport>} over @param {string|null} [why] */
   const sounds = (over, why = null) => /** @type {import('../js/dsp/soundstage.js').SoundsReport} */ ({ amplitude: null, beatErrorMs: null, amplitudeWhy: null, beatErrorWhy: null, detail: { why }, ...over });
   assert.equal(stageNote(null, null), '', 'no stage');
@@ -139,6 +139,13 @@ test('the fine print says what the stage costs, and gives the pipeline\'s own re
   assert.match(stageNote(load, sounds({ beatErrorMs: 0.3, amplitudeWhy: 'placement' })), / s, amplitude held back \(placement\)$/);
   assert.match(stageNote(load, sounds({ amplitudeWhy: 'failing', beatErrorWhy: 'failing' })), /, both held back \(failing\)$/);
   assert.match(stageNote(load, sounds({ amplitudeWhy: 'no-pair', beatErrorWhy: 'no-pair' }, 'no-pair')), /, no reading \(no-pair\)$/);
+  // Then what the latest reading judged said of the escapement, once one has been judged.
+  /** @param {Partial<import('../js/dsp/soundstage.js').EscapementReport>} over */
+  const told = (over) => ({ prompt: null, call: null, agreeing: 0, ratio: null, liftAngle: 36, judged: 1, ...over });
+  assert.equal(stageNote(load, sounds({ amplitude: 288, beatErrorMs: 0.3, escapement: told({ call: 'coaxial', agreeing: 2, ratio: 1.667, judged: 5 }) })), 'beat sounds read 3 times, last in 3.1 s of computing over 8.4 s; escapement: co-axial, 2 in a row, ratio 1.67');
+  assert.match(stageNote(load, sounds({ amplitudeWhy: 'lift-range', beatErrorWhy: 'lift-range', escapement: told({ ratio: 1.63 }) }, 'lift-range')), /, no reading \(lift-range\); escapement: no call, ratio 1\.63$/);
+  assert.match(stageNote(load, sounds({ amplitude: 266, beatErrorMs: 0.27, escapement: told({ call: 'lever', agreeing: 1, ratio: 1.05 }) })), / s; escapement: Swiss lever, 1 in a row, ratio 1\.05$/);
+  assert.doesNotMatch(stageNote(load, sounds({ escapement: told({ judged: 0 }) })), /escapement/);
 });
 
 test('the readout gives the amplitude as the slow filter follows it and the beat error from the minute\'s sounds, each with its uncertainty, or a dash and the reason in plain words', () => {
@@ -207,6 +214,34 @@ test('a co-axial set with a Swiss lever\'s lift angle is told so, with the two a
   assert.equal(hint, "Lift angle 52° suits a Swiss lever. Co-axials use less: 38° for Omega's 8520 and 8521, 36° reported for the 3861.");
   // Left at 52 degrees, the Omega's 288 degrees would come out as 416, which is not believable.
   assert.ok((288 * 52) / 36 > 330);
+});
+
+test('the escapement prompt asks to switch when the sounds suggest the other escapement, with that kind\'s lift angle; Keep silences it, and it goes once the escapement suggested is the one in force', () => {
+  /**
+   * Readings whose sounds carry a prompt, or none.
+   * @param {'lever'|'coaxial'|null} prompt
+   * @returns {import('../js/dsp/pipeline.js').ReadingsEvent}
+   */
+  const readings = (prompt) => /** @type {any} */ ({ type: 'readings', sounds: { escapement: { prompt, call: prompt, agreeing: 2, ratio: 1.6, liftAngle: 36, judged: 5 } } });
+  assert.deepEqual(escapementPrompt(readings('coaxial'), 'lever', false), {
+    escapement: 'coaxial',
+    liftAngle: 36,
+    text: 'These beats sound like a co-axial escapement, and Swiss lever is set. Switch to co-axial with a lift angle of 36°?',
+  });
+  assert.deepEqual(escapementPrompt(readings('lever'), 'coaxial', false), {
+    escapement: 'lever',
+    liftAngle: 52,
+    text: 'These beats sound like a Swiss lever escapement, and co-axial is set. Switch to Swiss lever with a lift angle of 52°?',
+  });
+  // Kept for the rest of the run; switched, or set in Settings, it is the escapement in force.
+  assert.equal(escapementPrompt(readings('coaxial'), 'lever', true), null);
+  assert.equal(escapementPrompt(readings('coaxial'), 'coaxial', false), null);
+  assert.equal(escapementPrompt(readings(null), 'lever', false), null);
+  // Without a lock, or without the stage, there are no sounds to go by.
+  assert.equal(escapementPrompt(null, 'lever', false), null);
+  assert.equal(escapementPrompt(/** @type {any} */ ({ type: 'readings', sounds: null }), 'lever', false), null);
+  // The page keeps its own copy of the lift angles that the pipeline reads again at.
+  assert.deepEqual(SWITCH_LIFT_ANGLE, KIND_LIFT_ANGLE);
 });
 
 test('the tick is named only by a difference more than three times its uncertainty: the longer gap after it on a lever, the longer time from unlock to lock on a co-axial', () => {

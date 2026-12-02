@@ -56,7 +56,7 @@ test('a session reports the same events as the pipeline, plus its computing time
   assert.ok(load.busySeconds > 0 && load.longestSeconds > 0 && load.longestSeconds <= load.busySeconds);
   // No lift angle, so the stage that reads the sounds inside the beats is not there to cost anything.
   assert.equal(load.stage, null);
-  assert.deepEqual(new Session(48000, 1, { liftAngle: 52 }).load().stage, { seconds: 0, readings: 0, lastSeconds: null, lastAudioSeconds: null, longestStepSeconds: 0 });
+  assert.deepEqual(new Session(48000, 1, { liftAngle: 52 }).load().stage, { seconds: 0, readings: 0, again: 0, lastSeconds: null, lastAudioSeconds: null, longestStepSeconds: 0 });
 });
 
 test('finishing where the audio ends counts in the computing time but not as the longest step', () => {

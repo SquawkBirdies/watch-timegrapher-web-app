@@ -8,13 +8,15 @@ reading, amplitude (degrees), and draws a real-time trace.
 also be driven by a simulated watch, a Swiss lever or a co-axial, by two demo recordings or by a
 recording of your own. It
 measures continuously, or saves a reading for each of the six positions a watch is checked in.
-Milestone 8, amplitude and a beat error measured from the unlock, is under way: the first five of
-its six steps are in the code. Since the fourth, the screen shows both, for Swiss-lever and co-axial
+Milestone 8, amplitude and a beat error measured from the unlock, is under way: all six of its
+steps are in the code, the sixth still to be checked on the iPhone. Since the fourth, the screen
+shows both, for Swiss-lever and co-axial
 escapements alike, each with its uncertainty or with a dash and the reason; both first appear 15 s
 or more after the lock, and both start again when the beat error steps, as after an adjustment, at
 a sensitivity set in Settings. Since the fifth, the amplitude is followed over time in 10 s blocks
-by a slow filter, and the beat error still rests on up to a minute of beats. Telling the escapement
-from the sound is the step left. Neither reading has been compared with a timing machine.
+by a slow filter, and the beat error still rests on up to a minute of beats. Since the sixth, the
+app tells a co-axial from a Swiss lever by the sounds inside the beats and asks whether to switch
+when they disagree with the setting. Neither reading has been compared with a timing machine.
 
 Tested in Safari on an iPhone 17 Pro Max with iOS 27.2 (the audio diagnostic in milestone 4, the
 timegrapher replaying its three demo recordings of the time, all made with Voice Memos, in milestone
@@ -127,8 +129,8 @@ against 3.8 dB in the Omega's capture and 11.8 dB in the ETA's. Made as loud as 
 read about 0 ms against 0.50, as the app's own Swiss-lever reading does. Its README gives the
 method, its checks, and its limits.
 
-Milestone 8 brings that method into the app, for both escapements, in six steps. The first four
-are in. `js/dsp/sounds.js` averages each beat type's envelopes around its timestamps and finds
+Milestone 8 brings that method into the app, for both escapements, in six steps, all of them
+in. `js/dsp/sounds.js` averages each beat type's envelopes around its timestamps and finds
 the sounds in the averaged beat. `js/dsp/amplitude.js` takes the first as the unlock, chooses the
 lock for both beats together, and gives the beat error from the unlocks and the amplitude, each
 with a scatter and a verdict on whether it may be shown. `js/dsp/soundstage.js` does the same in
@@ -136,7 +138,8 @@ the real-time pipeline, on the beats heard since the lock. Each runs when a lift
 `analyze` with `{ liftAngle: 36 }` (a fifth argument to `tools/run-analysis.js`), the pipeline
 with the same option (a seventh argument to `tools/run-stream.js`). The app gives its pipeline
 the lift angle from the settings, so the readings are made while it measures, and since the fourth
-step its screen shows them (see The screen, below).
+step its screen shows them (see The screen, below). Since the sixth the same readings tell the
+escapement ([Telling the escapement](#telling-the-escapement-2-december)).
 
 | Recording, first channel, whole | Beat error from the unlocks | Amplitude | Unlock to lock, tick and tock | May be shown |
 | --- | --- | --- | --- | --- |
@@ -704,8 +707,9 @@ Known limits of the real-time pipeline:
   +7.4 ± 0.2 s/day, 8 s after 2 ms of variability came on, for a watch at +8. Both beat types
   must be timed for a change to be noticed; otherwise the scheduled analyses decide. On the
   simulator, beat variability of 0.8 ms or more brings the warning at the first lock.
-- The escapement is not detected automatically. A co-axial watch measured in Swiss-lever mode
-  can show a large, steady beat error that is wrong.
+- The escapement is told from the sound only from a beat error fit to show, and the app asks
+  before switching: until two readings agree, a watch set to the wrong escapement is measured as
+  set (see [Telling the escapement](#telling-the-escapement-2-december)).
 - A blurred beat still scatters. The second Omega recording's ticks, a sound several
   milliseconds wide, scatter by 0.35 ms about their line against 0.08 ms for its tocks. A
   shorter matching window and single frequency bands both timed them worse.
@@ -917,8 +921,9 @@ rate's last reading was within 0.2 s/day of the truth in every run. Read as a Sw
 the co-axial at 21,600 vph and 270° gave the same readings as read as a co-axial, 0.396 ms and
 269.8°, since both modes take the beat error from the unlocks; read at 52°, nothing ("check the lift
 angle"). A Swiss lever at 28,800 vph and 270°, read as a co-axial at 36°, gave 0.40 ms and 186°.
-Telling the escapement from the sound, the sixth step, is to notice such mismatches; the simulator
-gives it a known answer. In headless Chrome the co-axial at 28,800 vph showed 270° and 0.46 ms 49 s
+Telling the escapement from the sound, the sixth step, notices such mismatches and asks whether to
+switch ([Telling the escapement](#telling-the-escapement-2-december)); the simulator gives it a
+known answer. In headless Chrome the co-axial at 28,800 vph showed 270° and 0.46 ms 49 s
 in, and at 21,600 vph 269° and 0.39 ms 48 s in; the Swiss lever at its defaults read as before, 0.41
 ms at 26 s and 269° at 32 s.
 
@@ -1309,6 +1314,96 @@ Limits:
   the Omega and the ETA live, dial down. The swings and the errors against the truth were measured
   on a computer only, and nothing has been compared with a timing machine.
 
+### Telling the escapement (2 December)
+
+Milestone 8's sixth step tells a co-axial from a Swiss lever by the sounds inside the beats, by the
+rule Lawrence decided on 2 December. In each reading's plain average, each beat's impulse is taken
+as its loudest sound between its unlock and its lock. A Swiss lever's one pallet fork impulses both
+beats alike, so their times from impulse to lock are nearly equal; a co-axial's two beats are
+impulsed by different parts at different places in the lift, so one is much longer. The longer over
+the shorter calls a co-axial at 1.4 or more and a Swiss lever at 1.2 or less, and nothing between
+(`impulseRatio` and `escapementOf` in `js/dsp/amplitude.js`). A call is made only from a reading
+whose beat error from the unlocks may be shown, on a watch the app does not find irregular (decided
+on 21 November): a reading whose unlock was lost can put the impulse where the unlock is looked for
+and look like a co-axial. A reading refused because its time from unlock to lock is not believable
+at the lift angle set is read again at the other kind's, 36° for a co-axial and 52° for a Swiss
+lever, only to be judged: it is never shown and does not feed the amplitude filter. Without it the
+Omega set as a Swiss lever at 52° could never be told, every reading of it being refused.
+
+When two calls in a row agree, and differ from the escapement set, a prompt comes under the
+readings: "These beats sound like a co-axial escapement, and Swiss lever is set. Switch to co-axial
+with a lift angle of 36°?", with Switch and Keep. Readings that make no call are passed over, and a
+call the other way starts the count again. The app never switches by itself. Switch sets the
+escapement and that kind's lift angle together, 52° or 36°: a demo or a Simulator run changes its
+own and leaves Settings as they are, a microphone or file run changes Settings. Keep silences the
+prompt for the rest of the run, and the next Start can bring it again. The prompt stays beside a
+stopped run's readings, so that a recording that ends soon after it can still be answered; it goes
+when the lock is lost, since the next lock may be another watch, and stays through a restart of the
+stretch after an adjustment (rule B), which does not change the escapement. The Signal card's fine
+print gives the latest call, as "escapement: co-axial, 2 in a row, ratio 1.67".
+
+The rule first decided, on 21 November, used how much further apart the loudest sounds were than
+the unlocks and how far the two times from unlock to lock differed. On Lawrence's recordings since
+14 November it called 47 of the ETA's and 2 of the Mitoma's 115 shown readings a co-axial, and at
+the Swiss-lever setting it got no reading of the Omega to judge.
+
+Measured on a computer, each reading finished at once, on the six recordings and 16 of Lawrence's
+own captures, which are not published, each at its own escapement and at the other (times are
+seconds into the recording; the lock comes 8 to 9 s in):
+
+| Recordings | Calls at its own setting | Ratio | Prompt at the other setting |
+| --- | --- | --- | --- |
+| Omega 3861, Safari capture (the demo) and 9 captures of 23 November to 1 December | 176 co-axial | 1.55 to 1.94 | at 52°: 28.6 to 43.9 s in, the demo at 43.9 s; its readings refused at 52° and read again at 36° |
+| Omega 3861 in a noisy room, 5 min | none of 16 readings | | none |
+| ETA 2836-2, Safari capture (the demo) and 4 captures of 30 November to 2 December | 109 Swiss lever | 1.00 to 1.10 | at 36°: 28.6 s in, the demo at 28.6 s; 159.6 s in on 1 December, whose faint unlock held its beat error back until 149 s |
+| Mitoma, 18,000 vph, 1 and 5 min | 6 Swiss lever | 1.00 to 1.08 | at 36°: 38.8 s and 119.7 s in |
+| The three Voice Memos recordings and the no-watch capture | none | | none |
+
+No reading was called the wrong escapement, and no prompt came at a watch's own setting. On
+simulated watches, in real time at both settings: the Simulator's co-axial at 285° and at 200°
+prompted 54 s in, and stepped from 270° to 215° 49 s in, at 1.62 to 1.66; swinging by ±30° once a
+minute it made no call, nor did a co-axial whose sounds keep their times after the unlock at 230°;
+the Simulator's lever, steady, stepped or swinging, and a lever with a loud impulse prompted 28.6 s
+in, at 1.00 to 1.01; three levers built unequal, their lifts 17% apart, their impulses 1.5 ms apart
+or a cluster of three impulse sounds, made no call. Read whole, the 46 simulated watches of the
+stage's tests whose beat error is shown give 25 co-axials at 1.44 to 1.81, two co-axials at 200°
+between the lines, at 1.33 and 1.34, and four levers at 1.00.
+
+The second reading costs about what a reading at the other lift angle costs, and the reading it
+replaces, refused before its resamples, under 0.1 s: the stage computed about 23 s on the Omega's
+capture at either setting, and on his five-minute Omega captures 155.0 to 219.7 s at 52° against
+155.2 to 216.1 s at 36°. The readings on the screen are unchanged: the six recordings, each at both
+settings, give the same events as before to 1e-9, apart from the new report and the computing times.
+
+In headless Chrome, where a reading is spread over the audio: the ETA demo with Settings' escapement
+changed to co-axial at the start brought the prompt where it ended, and Switch made it a Swiss lever
+at 52°, Settings staying co-axial; the Simulator's co-axial with Settings changed to Swiss lever
+brought it about 50 s after Start, and Keep kept it away to 95 s; its lever set as a co-axial
+brought it 33 s after Start, and after Switch it read on as a Swiss lever without it. The Omega's
+capture under Your file at Swiss lever 52° made its two co-axial calls about 55 s after Start and
+where it ended, and brought the prompt there in two of three runs; Switch then set Settings to
+co-axial at 36°. Played in as the microphone, it lost its lock 51 s in, as Chrome's simulated
+microphone does, and brought none in 100 s.
+
+Limits:
+
+- **One co-axial watch.** Every co-axial reading here is the Omega 3861's, from one calibre, and the
+  simulated co-axials copy its pattern. Another co-axial calibre may place its impulses otherwise.
+- **It needs shown readings.** On the Omega the first call comes 23 to 39 s into the recording, and
+  in a noisy room none. In Chrome on a computer a minute of the Omega brought the prompt only where
+  it ended; the iPhone computes a reading about twice as fast.
+- **A lever made unequal enough looks like a co-axial.** A simulated lever whose impulse comes a
+  fixed 2.4 ms after its unlock, with one beat lifting 25 to 28% further than the other, reads
+  1.36 to 1.46: 27% unequal at 290°, 1.44, with its beat error shown, which would be called a
+  co-axial. At 30% its readings are refused. Lawrence's ETA, its beats up to 19% unequal, read
+  1.00 to 1.10, so a real lever's impulse need not keep a fixed time after its unlock.
+- **Co-axials whose sounds keep their times after the unlock** read 1.33 at 200° and say nothing.
+  The Omega's impulses move with its lift: it read 1.74 to 1.93 at 233 to 245°.
+- **Switch to a Swiss lever sets 52°,** the app's default, also on the ETA demo, whose own is 50°.
+  After a run has stopped, Switch changes the lift angle the readings were made with, and the
+  amplitude shows a dash with "lift angle changed".
+- **Not yet checked on the iPhone.**
+
 ## Live microphone
 
 The Microphone tab is the first source and the default. Start asks for the microphone. The
@@ -1656,9 +1751,11 @@ js/dsp/irregular.js    irregular watches: every beat timed on its own
 js/dsp/estimate.js     rate and beat error from the timestamps; the escapement setting
 js/dsp/sounds.js       each beat type's averaged beat and the sounds in it (milestone 8)
 js/dsp/amplitude.js    the unlock and the lock; beat error from the unlocks and amplitude, with
-                       their scatter, the gates and the lining up (milestone 8)
+                       their scatter, the gates and the lining up; the escapement from the
+                       impulses (milestone 8)
 js/dsp/soundstage.js   the same in real time: the envelopes kept, the beats read since the
-                       lock, each reading spread over the audio blocks (milestone 8)
+                       lock, each reading spread over the audio blocks; the escapement's calls
+                       and the prompt (milestone 8)
 js/dsp/steps.js        rule B: the stretch of beats starts again when the beat error steps;
                        the sensitivity presets
 js/dsp/amplitude-tracker.js  the amplitude followed over time: a slow filter fed with 10 s

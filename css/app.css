@@ -114,6 +114,8 @@ main {
 }
 .alert strong { color: var(--warn); font-size: 15px; }
 .hint { font-size: 14px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.prompt { display: grid; gap: 8px; border-color: var(--accent); }
+.prompt-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* Charts */
 .legend { display: flex; gap: 12px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }

@@ -4,7 +4,8 @@
 // the beat-rate search. With a lift angle, in degrees, the sounds inside each beat are read too,
 // for the beat error from the unlocks and the amplitude; each reading then takes `share` of real
 // time, or is finished at once when no share is given, so that the output is the same on every
-// computer. One still in progress where the audio ends is finished there, as in the app.
+// computer. One still in progress where the audio ends is finished there, as in the app. The
+// escapement setting is the default, Swiss lever; what the sounds say of it is printed too.
 // Feeds a recording to the pipeline in small chunks and prints what it reports.
 
 import { readWav } from '../tests/helpers/wav.js';
@@ -32,6 +33,8 @@ let last = null;
 let lastPrinted = -Infinity;
 /** The end of the latest reading of the sounds that was printed. */
 let soundsPrinted = -Infinity;
+/** Readings of the sounds judged for the escapement, as last printed. */
+let judgedPrinted = 0;
 /** Which beat type the pipeline last said was the tick; undefined before any reading. */
 let tick = /** @type {0|1|null|undefined} */ (undefined);
 /** @param {number|null} v @param {number} digits */
@@ -64,6 +67,16 @@ const show = (events) => {
             `; ${d.computeSeconds.toFixed(2)} s of computing over ${d.audioSeconds.toFixed(1)} s of audio`,
         );
       }
+      const x = s ? s.escapement : null;
+      if (x && x.judged !== judgedPrinted) {
+        judgedPrinted = x.judged;
+        if (x.judged > 0) {
+          console.log(
+            `${e.t.toFixed(1).padStart(6)} s  escapement: impulse to lock ${fixed(x.ratio, 2)} times as long in one beat as in the other, at ${x.liftAngle} deg: ` +
+              `${x.call === null ? 'no call' : `${x.call === 'coaxial' ? 'a co-axial' : 'a Swiss lever'}, ${x.agreeing} in a row`}${x.prompt ? `; prompt: switch to ${x.prompt}` : ''}`,
+          );
+        }
+      }
     }
   }
 };
@@ -78,6 +91,6 @@ console.log(`${beats} beats reported; tracker consistency ${consistency.length ?
 const stage = pipeline.sounds ? pipeline.sounds.load() : null;
 console.log(
   `${audio.toFixed(1)} s of audio in ${elapsed.toFixed(1)} s (${(audio / elapsed).toFixed(1)}x real time; ${pipeline.analysisSeconds.toFixed(1)} s in lock analyses` +
-    (stage ? `; ${stage.seconds.toFixed(1)} s in ${stage.readings} readings of the sounds, longest step ${(1e3 * stage.longestStepSeconds).toFixed(0)} ms` : '') +
+    (stage ? `; ${stage.seconds.toFixed(1)} s in ${stage.readings} readings of the sounds, ${stage.again} of them read again at the other escapement's lift angle, longest step ${(1e3 * stage.longestStepSeconds).toFixed(0)} ms` : '') +
     ')',
 );
