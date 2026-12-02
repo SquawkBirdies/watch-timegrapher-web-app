@@ -598,7 +598,14 @@ export class SoundStage {
    * @returns {TrackReport}
    */
   trackReport(why, halfway) {
-    const v = this.trackBph === null ? null : this.track.value(this.toSeconds(this.now), this.liftAngle, this.trackBph);
+    const bph = this.trackBph;
+    let v = bph === null ? null : this.track.value(this.toSeconds(this.now), this.liftAngle, bph);
+    // A value is stale only once readings have stopped being made. While they are made, the
+    // newest block can be older than STALE_SECONDS for no fault of the watch: a reading that
+    // lines its sounds up costs several seconds of computing, which a phone spreads over twice
+    // as much audio, and a block waits for the next reading after it ends. On Lawrence's ETA on
+    // 2 December, every reading lined up, that left a dash for half of each minute.
+    if (bph !== null && v && v.why === 'stale' && this.reading && this.reading.why === null) v = this.track.value(-Infinity, this.liftAngle, bph);
     const until = v ? v.until : null;
     if (halfway) return { amplitude: null, amplitudeSd: null, why: 'halfway', until };
     if (v && v.amplitude !== null) return { amplitude: v.amplitude, amplitudeSd: v.amplitudeSd, why: null, until };

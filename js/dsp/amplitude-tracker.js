@@ -42,10 +42,12 @@ export const GATE = 3;
 /** A dash rather than the value while the filter's own uncertainty is over this, in degrees. */
 export const DASH_DEG = 5;
 /**
- * A dash when the newest block measured ended this long ago, in seconds: readings have stopped
- * being made, so no block has come to say whether the value still holds. In track.py a block
- * with no measurement raises the uncertainty over DASH_DEG at once; here a block that a reading
- * could not measure is tried again by the next, so the time stands in for it.
+ * A dash when the newest block measured ended this long ago, in seconds, and readings have
+ * stopped being made (js/dsp/soundstage.js decides that): no block has come to say whether the
+ * value still holds. In track.py a block with no measurement raises the uncertainty over
+ * DASH_DEG at once; here a block that a reading could not measure is tried again by the next, so
+ * the time stands in for it. While readings are made, a block can be older than this when its
+ * reading reports, as on a phone: since 2 December 2026 that leaves no dash.
  */
 export const STALE_SECONDS = 20;
 
