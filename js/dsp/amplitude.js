@@ -28,6 +28,11 @@
 // placed on the trend of its type's timestamps, and the difference between the two readings of
 // each is added to its stated scatter (the placement check).
 //
+// The same blocks serve milestone 8's step 5, which follows the amplitude over time
+// (js/dsp/amplitude-tracker.js): a reading can also measure the 10 s blocks completed since the
+// last, each block's time from unlock to lock against the reading's own averaged beat, as
+// tools/prototype/coaxial/track.py measures its blocks against its reference.
+//
 // A port of tools/prototype/coaxial/events.py (`lift_limits`, `pair_beats`, `amplitude`,
 // `block_shifts`, `moved`, `reliable`, `beat_shifts`, `running_median`, `beat_times` and
 // `measure`).
@@ -137,6 +142,14 @@ export const BLOCK_MIN_BEATS = 10;
 export const BLOCK_RESAMPLES = 40;
 /** A block's shift needs at least this share of its resamples to have placed the sound. */
 export const BLOCK_PLACED = 0.8;
+/**
+ * Floor on the scatter of a block's time from unlock to lock, in milliseconds, as in track.py:
+ * a block whose resamples all agree is not taken as exact.
+ * The blocks measured for the amplitude filter are drawn with a generator of their own, seeded
+ * this far from the reading's, so that measuring them leaves the reading's own draws unchanged.
+ */
+export const BLOCK_LIFT_FLOOR_MS = 0.02;
+const BLOCK_SEED_OFFSET = 9173;
 /** The chance that a sound which does not move is lined up all the same. */
 export const MOVED_P = 0.01;
 /**
@@ -237,6 +250,21 @@ export const TREND_BEATS = 15;
  *   unlock and the lock come in each block, in milliseconds; NaN where not placed
  * @property {[Float64Array, Float64Array]|null} scatter each shift's scatter over the block's
  *   resamples; NaN where too few of them placed the sound; null when none were drawn
+ * @property {(Float64Array|null)[]} lifts for each block, each resample's lock shift less its
+ *   unlock shift, NaN where either sound was not placed; null for a block with no resamples
+ * @property {number[]} counts this type's beats in each block
+ */
+
+/**
+ * One 10 s block's mean time from unlock to lock, over the tick and the tock, as the amplitude
+ * filter takes it (js/dsp/amplitude-tracker.js).
+ * @typedef {Object} LiftBlock
+ * @property {number} start where the block begins, in seconds from the start of the audio
+ * @property {[number, number]} beats each type's beats in the block
+ * @property {number|null} ms the time in milliseconds; null when a sound was not placed in the
+ *   block, or too few of its resamples placed them all
+ * @property {number|null} sd its scatter over the block's resamples, at least
+ *   BLOCK_LIFT_FLOOR_MS; null with it
  */
 
 /**
@@ -301,6 +329,9 @@ export const TREND_BEATS = 15;
  *   once the resamples have given them a scatter, and each difference is added to its scatter
  * @property {(outcome: NoReading | 'other-sound' | {unlockGapMs: number, lockGapMs: number, liftMs: [number, number], places: Places}) => void} [each]
  *   called with each resample's outcome
+ * @property {number[]} [blockStarts] where the 10 s blocks begin, in seconds, that the
+ *   amplitude filter wants measured (`liftBlocks`); a reading that is made measures them after
+ *   its sounds are placed, and gives them in `blocks`. None are measured without lining up
  */
 
 /**
@@ -358,6 +389,8 @@ export const TREND_BEATS = 15;
  * @property {boolean} showAmplitude true when they support the amplitude
  * @property {Held|null} beatErrorHeld why the beat error is not to be shown, when there is one
  * @property {Held|null} amplitudeHeld and the amplitude
+ * @property {LiftBlock[]|null} blocks the blocks asked for with `blockStarts`, measured against
+ *   this reading's averaged beat; null when none were asked for or the reading was not made
  */
 
 /**
@@ -531,6 +564,7 @@ export function noReading(bph, liftAngle, counts, why) {
     showAmplitude: false,
     beatErrorHeld: null,
     amplitudeHeld: null,
+    blocks: null,
   };
 }
 
@@ -661,6 +695,10 @@ function* blockShifts(m, drawn, starts, resamples, draw, wanted = null) {
   for (const type of /** @type {(0|1)[]} */ ([0, 1])) {
     /** @type {number[]} */
     const mids = [];
+    /** @type {(Float64Array|null)[]} */
+    const lifts = [];
+    /** @type {number[]} */
+    const counts = [];
     /** @type {[number[], number[]]} */
     const shifts = [[], []];
     /** @type {[number[], number[]]} */
@@ -669,6 +707,8 @@ function* blockShifts(m, drawn, starts, resamples, draw, wanted = null) {
       if (Math.min(inBlock[b][0].length, inBlock[b][1].length) < BLOCK_MIN_BEATS) {
         if (!given) continue;
         mids.push(starts[b] + 0.5 * BLOCK_SECONDS);
+        lifts.push(null);
+        counts.push(inBlock[b][type].length);
         for (const k of [0, 1]) {
           shifts[k].push(NaN);
           scatter[k].push(NaN);
@@ -677,6 +717,8 @@ function* blockShifts(m, drawn, starts, resamples, draw, wanted = null) {
       }
       const beats = inBlock[b][type];
       mids.push(starts[b] + 0.5 * BLOCK_SECONDS);
+      lifts.push(null);
+      counts.push(beats.length);
       if (!want(type, 0) && !want(type, 1)) {
         for (const k of [0, 1]) {
           shifts[k].push(NaN);
@@ -689,17 +731,26 @@ function* blockShifts(m, drawn, starts, resamples, draw, wanted = null) {
       if (!resamples) continue;
       /** @type {[number[], number[]]} */
       const got = [[], []];
+      // Each resample's lock shift less its unlock shift, which the amplitude filter's blocks
+      // take their scatter from: the two are placed on the same draw, so their own scatters
+      // cannot simply be added.
+      const lift = new Float64Array(resamples).fill(NaN);
+      lifts[lifts.length - 1] = lift;
       for (let r = 0; r < resamples; r++) {
         const again = curveOf(type, draw(beats.length).map((i) => beats[i]));
+        /** @type {(number|null)[]} */
+        const placed = [null, null];
         for (const k of /** @type {(0|1)[]} */ ([0, 1])) {
           const v = want(type, k) ? shiftOf(m.templates[type], again, m.ms, m.windows[type][k][0], m.windows[type][k][1]) : null;
+          placed[k] = v;
           if (v !== null) got[k].push(v);
         }
+        if (placed[0] !== null && placed[1] !== null) lift[r] = placed[1] - placed[0];
         yield;
       }
       for (const k of [0, 1]) scatter[k].push(got[k].length >= BLOCK_PLACED * resamples ? std(got[k]) : NaN);
     }
-    out.push({ mids, shifts: [Float64Array.from(shifts[0]), Float64Array.from(shifts[1])], scatter: resamples ? [Float64Array.from(scatter[0]), Float64Array.from(scatter[1])] : null });
+    out.push({ mids, shifts: [Float64Array.from(shifts[0]), Float64Array.from(shifts[1])], scatter: resamples ? [Float64Array.from(scatter[0]), Float64Array.from(scatter[1])] : null, lifts, counts });
   }
   return [out[0], out[1]];
 }
@@ -773,6 +824,39 @@ function beatShifts(blocks, times, moved) {
     out.push([per[0], per[1]]);
   }
   return [out[0], out[1]];
+}
+
+/**
+ * Each block's mean time from unlock to lock over the tick and the tock, as track.py's
+ * `measure_blocks` gives it: the time where the shifts are zero plus the block's lock shift less
+ * its unlock shift, and its scatter over the block's resamples, each pairing the tick's resample
+ * with the tock's. A block needs every sound placed, and all four placed in at least
+ * BLOCK_PLACED of its resamples.
+ * @param {[BlockShifts, BlockShifts]} blocks with their resamples
+ * @param {[number, number]} zeroMs each type's time from unlock to lock where its shifts are zero
+ * @returns {LiftBlock[]}
+ */
+export function liftBlocks(blocks, zeroMs) {
+  /** @type {LiftBlock[]} */
+  const out = [];
+  for (let b = 0; b < blocks[0].mids.length; b++) {
+    /** @type {LiftBlock} */
+    const row = { start: blocks[0].mids[b] - 0.5 * BLOCK_SECONDS, beats: [blocks[0].counts[b], blocks[1].counts[b]], ms: null, sd: null };
+    out.push(row);
+    const own = [0, 1].map((j) => blocks[j].shifts[1][b] - blocks[j].shifts[0][b]);
+    const drawn = [blocks[0].lifts[b], blocks[1].lifts[b]];
+    if (!Number.isFinite(own[0]) || !Number.isFinite(own[1]) || !drawn[0] || !drawn[1]) continue;
+    /** @type {number[]} */
+    const kept = [];
+    for (let r = 0; r < drawn[0].length; r++) {
+      const v = 0.5 * (zeroMs[0] + drawn[0][r] + zeroMs[1] + drawn[1][r]);
+      if (Number.isFinite(v)) kept.push(v);
+    }
+    if (kept.length < BLOCK_PLACED * drawn[0].length) continue;
+    row.ms = 0.5 * (zeroMs[0] + own[0] + zeroMs[1] + own[1]);
+    row.sd = Math.max(std(kept), BLOCK_LIFT_FLOOR_MS);
+  }
+  return out;
 }
 
 /**
@@ -902,6 +986,13 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
     return found.pair ? placesOf(found.pair) : /** @type {NoReading} */ (found.why);
   };
   let whole = placesOf(pair);
+  /** @type {Matching|null} */
+  let blockMatching = null;
+  // Where each sound lies when its block shifts are zero, for the amplitude filter's blocks:
+  // the plain average's places, or, for a sound lined up again, its place in the lined-up
+  // average before the beats' mean shift is added back.
+  /** @type {[[number, number], [number, number]]} */
+  const zeroAt = [[...whole.at[0]], [...whole.at[1]]];
 
   if (lineUp !== 'never') {
     /** @type {Matching} */
@@ -919,6 +1010,7 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
     };
     // Each block's beats are drawn again for the scatter of its shifts: the test for a moving
     // sound rests on it, and so does leaving out a shift that took another sound.
+    blockMatching = matching;
     const blocks = yield* blockShifts(matching, [null, null], null, BLOCK_RESAMPLES, draw);
     const measured = /** @type {[BlockShifts, BlockShifts]} */ (blocks.map((b) => ({ ...b, shifts: [b.shifts[0].slice(), b.shifts[1].slice()] })));
     const starts = blocks[0].mids.map((mid) => mid - 0.5 * BLOCK_SECONDS);
@@ -985,6 +1077,7 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
             let nearest = sounds[0];
             for (const e of sounds) if (Math.abs(e.onsetMs - near[j][k]) < Math.abs(nearest.onsetMs - near[j][k])) nearest = e;
             if (Math.abs(nearest.onsetMs - near[j][k]) > LINED_NEAR_MS) return 'lined-far';
+            if (!d0 && !d1) zeroAt[j][k] = nearest.onsetMs;
             // The beats were read later by their shifts, so the sound's own time is later by
             // their mean.
             at[j][k] = nearest.onsetMs + mean(use[j][k]);
@@ -1001,6 +1094,14 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
     }
   }
 
+  if (blockMatching && options.blockStarts && options.blockStarts.length) {
+    // The amplitude filter's blocks, against this reading's averaged beat, with draws of their
+    // own so that the reading's own are unchanged.
+    const random = seededRandom(seed + BLOCK_SEED_OFFSET);
+    const own = (/** @type {number} */ n) => Int32Array.from({ length: n }, () => Math.floor(random() * n));
+    const measured = yield* blockShifts(blockMatching, [null, null], options.blockStarts, BLOCK_RESAMPLES, own);
+    out.blocks = liftBlocks(measured, [zeroAt[0][1] - zeroAt[0][0], zeroAt[1][1] - zeroAt[1][0]]);
+  }
   const reading = readingsOf(whole, timestampGapMs);
   out.places = whole.at;
   out.unlockGapMs = reading.unlockGapMs;

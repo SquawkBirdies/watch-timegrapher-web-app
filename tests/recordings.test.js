@@ -280,7 +280,7 @@ test('Omega 3861, Safari capture, in real time and co-axial: locks within 10 s, 
   assert.ok(early && ((early.beatErrorMs !== null && early.amplitude !== null) || (early.beatErrorGap === 'failing' && early.amplitudeGap === 'failing')), `${early?.beatErrorGap}, ${early?.amplitudeGap}`);
 });
 
-test('Omega 3861, Safari capture, in real time: nothing from the sounds inside its beats until 15 s after the lock, and its readings from 15 and 25 s of beats held back for the unlocks they lose; from 45 s of beats 0.31 +- 0.05 ms and 288 +- 1 degrees, both shown', () => {
+test('Omega 3861, Safari capture, in real time: nothing from the sounds inside its beats until 15 s after the lock, and its readings from 15 and 25 s of beats held back for the unlocks they lose; from 45 s of beats 0.31 +- 0.05 ms and 288 +- 1 degrees, both shown; the amplitude on the screen, as the slow filter follows it, from the first reading on, within 3 degrees of 288', () => {
   const r = omegaSafariLive();
   const lock = r.status[0].t;
   const locked = r.readings.filter((x) => x.window !== null);
@@ -342,17 +342,27 @@ test('Omega 3861, Safari capture, in real time: nothing from the sounds inside i
   // were made on this same run.
   const load = /** @type {NonNullable<typeof r.pipeline.sounds>} */ (r.pipeline.sounds).load();
   assert.equal(load.readings, 4);
-  // On the screen at the end: whole degrees and hundredths of a millisecond, each with its
-  // scatter and the 45 s of beats it rests on.
+  // The amplitude on the screen is the slow filter's (milestone 8 step 5): every reading made
+  // gives it the 10 s blocks completed since the last, the first two included, though their own
+  // amplitude is held back. It reads 287.4 ±1.9, 290.8 ±1.9, 290.6 ±3.0 and 286.6 ±2.1, each
+  // within 3 degrees of the minute's 288, and within 3 times its own uncertainty.
+  const followed = locked.filter((x) => x.sounds && x.sounds.track.amplitude !== null);
+  assert.ok(followed.length > 0 && followed[0].t === first.t, 'from the first reading, which holds its own amplitude back');
+  assert.ok(followed.every((x) => x.sounds && x.sounds.track.amplitudeSd !== null && Math.abs(/** @type {number} */ (x.sounds.track.amplitude) - 288) <= Math.min(3, 3 * x.sounds.track.amplitudeSd)), 'within 3 degrees of 288');
+  assert.ok(locked.filter((x) => x.t >= first.t).every((x) => x.sounds && x.sounds.track.amplitude !== null), 'and never a dash');
+  const stage = /** @type {NonNullable<typeof r.pipeline.sounds>} */ (r.pipeline.sounds);
+  assert.deepEqual([stage.track.restarts, stage.track.gated], [0, 0]);
+  // On the screen at the end: the filter's whole degrees, with its own uncertainty, and the
+  // beat error in hundredths of a millisecond, with its scatter and the 45 s of beats it rests on.
   const shown = soundsReadout(true, r.last, 36);
-  assert.match(shown.amplitude, /^28[789]$/);
-  assert.match(shown.amplitudeNote, /^±[01]\.\d° over 45 s$/);
+  assert.match(shown.amplitude, /^28[6-9]$/);
+  assert.match(shown.amplitudeNote, /^±[1-3]\.\d° every 10 s$/);
   assert.match(shown.beatError, /^0\.3[0-9]$/);
   assert.match(shown.beatErrorNote, /^±0\.0[3-7] over 45 s$/);
   // Until the first reading: a dash for each, and why; then, while the readings are held
-  // back, the reason for that.
+  // back, the reason for that under the beat error, and the filter's amplitude.
   assert.deepEqual(soundsReadout(true, early[early.length - 1], 36), { amplitude: '—', amplitudeNote: 'needs 15 s of beats', beatError: '—', beatErrorNote: 'needs 15 s of beats' });
-  assert.deepEqual(soundsReadout(true, first, 36), { amplitude: '—', amplitudeNote: 'sounds not clear enough', beatError: '—', beatErrorNote: 'sounds not clear enough' });
+  assert.deepEqual(soundsReadout(true, first, 36), { amplitude: '287', amplitudeNote: '±1.9° every 10 s', beatError: '—', beatErrorNote: 'sounds not clear enough' });
 });
 
 test('Omega 3861, Safari capture, as a co-axial: no tick is named until an amplitude is shown, then the beat with the longer time from unlock to lock; a run begun 3.8 s later numbers its beats the other way round and names the same beat', () => {
