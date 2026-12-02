@@ -408,7 +408,8 @@ export function irregularWarning(readings) {
  * The fine print on the computing that reading the sounds inside the beats takes, for the beat
  * error and the amplitude. It is there so that the cost can be read off a phone. When a reading
  * gave nothing, or one of the two is held back, it adds the pipeline's own word for the reason,
- * which the readout gives in plain language.
+ * which the readout gives in plain language, and then what the latest reading judged said of
+ * the escapement.
  * @param {import('../dsp/soundstage.js').StageLoad|null} stage the stage's computing so far
  * @param {import('../dsp/soundstage.js').SoundsReport|null} sounds what the latest readings carry
  * @returns {string} empty when the stage is not running or has not finished a reading
@@ -422,6 +423,13 @@ export function stageNote(stage, sounds) {
     else if (sounds.amplitude !== null) result = `, beat error held back (${sounds.beatErrorWhy})`;
     else if (sounds.beatErrorMs !== null) result = `, amplitude held back (${sounds.amplitudeWhy})`;
     else result = `, both held back (${sounds.amplitudeWhy})`;
+  }
+  // What the latest reading judged said of the escapement (milestone 8 step 6), so that the
+  // calls leading to a prompt, or to none, can be read off a phone.
+  const e = sounds && sounds.escapement;
+  if (e && e.judged > 0) {
+    const call = e.call === null ? 'no call' : `${e.call === 'coaxial' ? 'co-axial' : 'Swiss lever'}, ${e.agreeing} in a row`;
+    result += `; escapement: ${call}${e.ratio === null ? '' : `, ratio ${e.ratio.toFixed(2)}`}`;
   }
   return `beat sounds read ${stage.readings} time${stage.readings === 1 ? '' : 's'}, last in ${stage.lastSeconds.toFixed(1)} s of computing over ${stage.lastAudioSeconds.toFixed(1)} s${result}`;
 }
@@ -584,6 +592,39 @@ export function liftHint(escapement, liftAngle) {
   if (escapement !== 'coaxial' || !(liftAngle > COAXIAL_LIFT_LIMIT)) return null;
   // Kept short at Lawrence's request (27 November 2026); the README gives the sources.
   return `Lift angle ${liftAngle}° suits a Swiss lever. Co-axials use less: 38° for Omega's 8520 and 8521, 36° reported for the 3861.`;
+}
+
+/**
+ * What Switch on the escapement prompt sets: the escapement the sounds suggest, with the lift
+ * angle of that kind, 52° for a Swiss lever and 36° for a co-axial (decided on 2 December 2026).
+ * The same as KIND_LIFT_ANGLE in js/dsp/amplitude.js, repeated so that the page does not load
+ * the pipeline's modules.
+ * @type {Record<import('../dsp/estimate.js').Escapement, number>}
+ */
+export const SWITCH_LIFT_ANGLE = { lever: 52, coaxial: 36 };
+
+/**
+ * The prompt that asks whether to switch the escapement, when the sounds of two readings in a
+ * row suggest the other one (milestone 8 step 6). The app never switches by itself. Keep
+ * silences the prompt for the rest of the run; after Switch it can come again, should the
+ * sounds then suggest the escapement switched from.
+ * @param {ReadingsEvent|null} readings the latest
+ * @param {import('../dsp/estimate.js').Escapement} escapement the escapement in force: the run's,
+ *   or the one set in Settings once that was changed after the run ended
+ * @param {boolean} kept Keep was chosen during this run
+ * @returns {{escapement: import('../dsp/estimate.js').Escapement, liftAngle: number, text: string}|null}
+ *   null when there is nothing to ask
+ */
+export function escapementPrompt(readings, escapement, kept) {
+  const suggested = readings && readings.sounds && readings.sounds.escapement ? readings.sounds.escapement.prompt : null;
+  if (kept || suggested === null || suggested === escapement) return null;
+  const name = (/** @type {import('../dsp/estimate.js').Escapement} */ e) => (e === 'coaxial' ? 'co-axial' : 'Swiss lever');
+  const liftAngle = SWITCH_LIFT_ANGLE[suggested];
+  return {
+    escapement: suggested,
+    liftAngle,
+    text: `These beats sound like a ${name(suggested)} escapement, and ${name(escapement)} is set. Switch to ${name(suggested)} with a lift angle of ${liftAngle}°?`,
+  };
 }
 
 /**

@@ -309,4 +309,13 @@ test('the app reads back the beat error, amplitude and rate its simulated co-axi
   }
   const stage = /** @type {NonNullable<typeof pipeline.sounds>} */ (pipeline.sounds);
   assert.deepEqual([stage.track.restarts, stage.track.gated], [0, 0]);
+  // Set as the co-axial it is, the sounds agree with the setting (milestone 8 step 6): every
+  // reading whose beat error is shown calls it a co-axial, and no prompt comes.
+  const told = readings.filter((e) => e.sounds).map((e) => /** @type {NonNullable<typeof e.sounds>} */ (e.sounds).escapement);
+  assert.ok(told.every((x) => x.prompt === null), 'no prompt');
+  // Twelve readings: the first four held back for the faint unlock, then eight co-axial calls
+  // at 1.63 to 1.66, as the real Omega's 1.55 to 1.94.
+  const report = stage.escapementReport();
+  assert.deepEqual([report.judged, report.agreeing, report.call], [12, 8, 'coaxial']);
+  assert.ok(told.every((x) => x.call !== 'lever' && (x.ratio === null || Math.abs(x.ratio - 1.645) < 0.03)), 'every ratio 1.62 to 1.67');
 });

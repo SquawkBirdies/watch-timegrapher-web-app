@@ -365,6 +365,23 @@ test('Omega 3861, Safari capture, in real time: nothing from the sounds inside i
   assert.deepEqual(soundsReadout(true, first, 36), { amplitude: '287', amplitudeNote: '±1.9° every 10 s', beatError: '—', beatErrorNote: 'sounds not clear enough' });
 });
 
+test('Omega 3861, Safari capture, as the co-axial it is: every reading whose beat error is shown calls it a co-axial, its beats\' times from impulse to lock 1.6 to 1.7 times apart, and no prompt comes', () => {
+  const r = omegaSafariLive();
+  /** @type {{call: string|null, ratio: number|null, shown: boolean}[]} */
+  const judged = [];
+  let seen = 0;
+  for (const x of r.readings) {
+    const e = x.sounds && x.sounds.escapement;
+    if (!e) continue;
+    assert.equal(e.prompt, null, `at ${x.t.toFixed(1)} s`);
+    if (e.judged !== seen) judged.push({ call: e.call, ratio: e.ratio, shown: !!x.sounds && x.sounds.beatErrorMs !== null });
+    seen = e.judged;
+  }
+  // Its four readings: the first two held back for the unlocks they lose, and so no call.
+  assert.deepEqual(judged.map((j) => [j.call, j.shown]), [[null, false], [null, false], ['coaxial', true], ['coaxial', true]]);
+  assert.ok(judged.every((j) => j.ratio !== null && j.ratio > 1.6 && j.ratio < 1.7), `ratios ${judged.map((j) => j.ratio?.toFixed(3))}`);
+});
+
 test('Omega 3861, Safari capture, as a co-axial: no tick is named until an amplitude is shown, then the beat with the longer time from unlock to lock; a run begun 3.8 s later numbers its beats the other way round and names the same beat', () => {
   const r = omegaSafariLive();
   const locked = r.readings.filter((x) => x.window !== null);

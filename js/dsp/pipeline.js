@@ -26,7 +26,9 @@
 // Given a lift angle, the pipeline also reads the sounds inside the beats: the beat error from
 // the unlocks and the amplitude (stage 10, js/dsp/soundstage.js). That stage takes the filter
 // bank's envelopes before they are cleaned and the confident beats timed since the lock, and
-// its readings go out with the others.
+// its readings go out with the others. It also tells the escapement from those sounds, and the
+// readings carry a prompt when two readings in a row disagree with the escapement set; the
+// pipeline never changes the setting itself.
 
 import { FilterBank } from './filterbank.js';
 import { Cleanup } from './cleanup.js';
@@ -135,7 +137,8 @@ import { lineJump, lineDisagreement, JUMP_MS, JUMP_Z, JUMP_SPREAD_SECONDS, SETTL
  *   windowSeconds: how long the averaging window is, the setting or longer for faint ticks (see
  *   `averagingSpan`); the window is full once `t - windowStart` reaches it.
  *   irregular: true when the beats fall at scattered times; every timestamp is then one beat.
- *   sounds: the beat error from the unlocks and the amplitude, from the sounds inside each beat;
+ *   sounds: the beat error from the unlocks and the amplitude, from the sounds inside each beat,
+ *   and what those sounds say of the escapement (`sounds.escapement`, with its prompt);
  *   null when no lift angle was given, and when the lock is lost
  *   tick: which type of beat is the tick, once the readings have made it clear (see
  *   js/dsp/names.js); null until then, and the two types are then beats without names. Once
@@ -450,7 +453,7 @@ export class Pipeline {
      * Stage 10, the sounds inside each beat; null without a lift angle.
      * @type {SoundStage|null}
      */
-    this.sounds = this.options.liftAngle === undefined ? null : new SoundStage(this.bank, this.cleanup.delay, this.options.liftAngle, { windowSeconds: preset.windowSeconds, firstSeconds: preset.firstSeconds, ...this.options.sounds });
+    this.sounds = this.options.liftAngle === undefined ? null : new SoundStage(this.bank, this.cleanup.delay, this.options.liftAngle, { windowSeconds: preset.windowSeconds, firstSeconds: preset.firstSeconds, escapement: this.options.escapement, ...this.options.sounds });
     /** The stage's version when its report last went out with the readings, once a second. */
     this.soundsSent = -1;
     /**
@@ -506,6 +509,8 @@ export class Pipeline {
       this.options.escapement = changes.escapement;
       this.tick = null;
       if (this.lost) this.lost.tick = null;
+      // The sounds' calls were compared with the old escapement, so they are counted afresh.
+      if (this.sounds) this.sounds.setEscapement(changes.escapement);
     }
     if (changes.liftAngle !== undefined && this.sounds) {
       this.options.liftAngle = changes.liftAngle;
@@ -576,6 +581,7 @@ export class Pipeline {
     stage.finish(this.count);
     // The marks on the averaged beat follow the reading.
     if (stage.version !== before) this.events.push(this.waveform());
+    stage.judge(this.lock.irregular, this.halfway());
     if (stage.version !== this.soundsSent) this.emitReadings();
     const out = this.events;
     this.events = [];
@@ -654,6 +660,8 @@ export class Pipeline {
     }
     // The marks on the averaged beat follow the reading.
     if (stage.version !== before) this.events.push(this.waveform());
+    // A reading just done tells the escapement, judged with what is known of the watch now.
+    if (stage.toJudge) stage.judge(lock.irregular, this.halfway());
   }
 
   /**

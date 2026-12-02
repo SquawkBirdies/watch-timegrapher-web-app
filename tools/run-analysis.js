@@ -12,7 +12,7 @@
 import { readWav } from '../tests/helpers/wav.js';
 import { analyze } from '../js/dsp/offline.js';
 import { tickByLift } from '../js/dsp/names.js';
-import { MIN_BEATS, BLOCK_SECONDS, MAX_SHIFT_SCATTER_MS } from '../js/dsp/amplitude.js';
+import { MIN_BEATS, BLOCK_SECONDS, MAX_SHIFT_SCATTER_MS, escapementOf } from '../js/dsp/amplitude.js';
 
 const [path, start, end, bph, liftAngle, lineUp, resamples, placement] = process.argv.slice(2);
 if (!path || (lineUp && !['moved', 'always', 'never'].includes(lineUp))) {
@@ -87,6 +87,10 @@ function describeSounds(s) {
   }
   lines.push(`  gap between the locks ${signed(s.lockGapMs, 2)}${pm(sd?.lockGapMs, 2)} ms`);
   lines.push(`  unlock to lock: tick ${s.liftMs[0].toFixed(2)}${pm(sd?.liftMs[0], 2)} ms, tock ${s.liftMs[1].toFixed(2)}${pm(sd?.liftMs[1], 2)} ms, ratio ${(s.liftMs[0] / s.liftMs[1]).toFixed(3)}`);
+  if (s.impulseRatio !== null) {
+    const call = escapementOf(s.impulseRatio);
+    lines.push(`  impulse to lock: ${s.impulseRatio.toFixed(3)} times as long in one beat as in the other, ${call === null ? 'between the lines' : call === 'coaxial' ? 'a co-axial' : 'a Swiss lever'}${s.beatErrorHeld === null ? '' : ', no call while the beat error is held back'}`);
+  }
   lines.push(`  amplitude ${s.amplitude.toFixed(0)}${pm(sd?.amplitude, 0)} degrees (tick alone ${s.amplitudes[0].toFixed(0)}, tock alone ${s.amplitudes[1].toFixed(0)})${back(s.amplitudeHeld)}`);
   if (placed && placed.amplitude !== null && placed.amplitudeDifference !== null && sd) {
     lines.push(`    with the beats on the trend of their timestamps: ${placed.amplitude.toFixed(1)} degrees, ${signed(-placed.amplitudeDifference, 1)} from the reading; scatter ${placed.resampledAmplitudeScatter.toFixed(2)} over the resamples, ${sd.amplitude.toFixed(2)} with that difference`);

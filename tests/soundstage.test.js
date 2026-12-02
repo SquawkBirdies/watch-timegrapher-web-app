@@ -426,6 +426,24 @@ test('in the pipeline, a simulated lever shows nothing for 15 s after the lock, 
   }
 });
 
+test('in the pipeline, every reading of that lever whose beat error is shown calls it a Swiss lever, its beats\' times from impulse to lock within 2% of each other, and with the escapement set to Swiss lever no prompt comes', () => {
+  const readings = /** @type {ReadingsEvent[]} */ (leverEvents(4096, true).filter((e) => e.type === 'readings'));
+  /** @type {{t: number, call: string|null, ratio: number|null, liftAngle: number|null}[]} */
+  const judged = [];
+  let seen = 0;
+  for (const e of readings) {
+    const x = e.sounds && e.sounds.escapement;
+    if (!x) continue;
+    assert.equal(x.prompt, null, `at ${e.t.toFixed(1)} s`);
+    if (x.judged !== seen) judged.push({ t: e.t, call: x.call, ratio: x.ratio, liftAngle: x.liftAngle });
+    seen = x.judged;
+  }
+  // Five readings, the last after the lift angle changed to 44 degrees: the lever's one impulse
+  // falls at the same place in both beats whatever the angle.
+  assert.deepEqual(judged.map((j) => [j.call, j.liftAngle]), [...Array(4).fill(['lever', 50]), ['lever', 44]]);
+  assert.ok(judged.every((j) => j.ratio !== null && j.ratio < 1.02), `ratios ${judged.map((j) => j.ratio?.toFixed(3))}`);
+});
+
 test('in the pipeline, the marks on the averaged beat come with the amplitude and follow it, and a new lift angle is read at once', () => {
   const events = leverEvents(4096, true);
   const waves = /** @type {WaveformEvent[]} */ (events.filter((e) => e.type === 'waveform'));

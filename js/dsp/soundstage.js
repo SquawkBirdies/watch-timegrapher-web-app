@@ -14,16 +14,34 @@
 // pipeline's own work comes first, the thread stays free to answer, and a pipeline that has
 // fallen behind, whose blocks then come one straight after another, is left most of the time
 // to catch up in.
+//
+// Each reading also tells the escapement from the sounds (milestone 8 step 6, decided on
+// 2 December 2026): from a beat error fit to show, on a watch the pipeline does not find
+// running irregularly, the ratio of the two beats' times from impulse to lock calls it a
+// co-axial or a Swiss lever, or says nothing. A reading refused because its time from unlock to
+// lock is not believable at the lift angle set, as a co-axial's is at a Swiss lever's 52°, is
+// read again at the other escapement's lift angle, only to be judged: that second reading is
+// never shown and feeds no filter. When AGREEING_CALLS calls in a row agree, and differ from the
+// escapement set, the report carries a prompt; the screen asks, and nothing is switched here.
 
 import { STRETCH_BEFORE_S, soundRowIndices } from './sounds.js';
-import { MIN_BEATS, BLOCK_SECONDS, timedBeats, trendBeats, readBeatsSteps, noReading, heldBack } from './amplitude.js';
+import { MIN_BEATS, BLOCK_SECONDS, KIND_LIFT_ANGLE, timedBeats, trendBeats, readBeatsSteps, noReading, heldBack, escapementOf } from './amplitude.js';
 import { AmplitudeTracker } from './amplitude-tracker.js';
 
 /**
  * @typedef {import('./amplitude.js').SoundsReading} SoundsReading
  * @typedef {import('./amplitude.js').NoReading} NoReading
  * @typedef {import('./amplitude.js').Held} Held
+ * @typedef {import('./estimate.js').Escapement} Escapement
  */
+
+/**
+ * Calls in a row, the same and differing from the escapement set, before the report carries a
+ * prompt (decided on 2 December 2026). Readings that make no call are passed over; a call the
+ * other way starts the count again. With two, both demos played with the wrong escapement set
+ * prompted, the ETA's 30 s at 29 s; with three the ETA's could not.
+ */
+export const AGREEING_CALLS = 2;
 
 /**
  * How far back the beats of a reading reach, in seconds, unless the sensitivity setting
@@ -96,7 +114,27 @@ const GIVE_UP_SECONDS = 5;
  *   when absent
  * @property {boolean} [follow] false measures no blocks for the slow filter, as before step 5,
  *   and the filter then shows nothing
+ * @property {Escapement} [escapement] the escapement set, which the sounds' calls are compared
+ *   with; 'lever' when absent
+ * @property {boolean} [readAgain] false does not read a reading refused for its lift time again
+ *   at the other escapement's lift angle, as before step 6
  * @property {import('./amplitude.js').ReadOptions} [reading] how the sounds are read
+ */
+
+/**
+ * What the sounds say of the escapement.
+ * @typedef {Object} EscapementReport
+ * @property {Escapement|null} prompt the escapement to ask the user about: set once
+ *   AGREEING_CALLS calls in a row have agreed on it against the escapement set, and kept until
+ *   the lock changes or another escapement is set; null otherwise
+ * @property {Escapement|null} call the latest judged reading's call; null when it made none
+ * @property {number} agreeing how many calls in a row, the latest included, have been the same;
+ *   0 before the first call
+ * @property {number|null} ratio the latest judged reading's ratio of the two beats' times from
+ *   impulse to lock, whether or not it was fit to call from; null without one
+ * @property {number|null} liftAngle the lift angle that reading was made with; the other
+ *   escapement's when the reading at the angle set was refused for its lift time
+ * @property {number} judged readings judged since the lock
  */
 
 /**
@@ -129,6 +167,7 @@ const GIVE_UP_SECONDS = 5;
  *   reading rests on, in seconds from the start of the audio; null before the first reading
  * @property {SoundsDetail|null} detail the latest reading as it was made, shown or not
  * @property {TrackReport} track the amplitude followed over time, which the screen shows
+ * @property {EscapementReport} escapement what the sounds say of the escapement
  */
 
 /**
@@ -180,6 +219,8 @@ const GIVE_UP_SECONDS = 5;
  * @typedef {Object} StageLoad
  * @property {number} seconds computing spent on readings so far
  * @property {number} readings readings finished
+ * @property {number} again readings refused for their lift time and read again at the other
+ *   escapement's lift angle; their computing is in `seconds`
  * @property {number|null} lastSeconds computing the latest reading took
  * @property {number|null} lastAudioSeconds audio that went by while it was worked out
  * @property {number} longestStepSeconds longest single step of a reading
@@ -194,7 +235,7 @@ export class SoundStage {
    * @param {StageOptions} [options]
    */
   constructor(bank, delay, liftAngle, options = {}) {
-    const { windowSeconds = STACK_SECONDS, firstSeconds = FIRST_READING_SECONDS, everySeconds = READING_EVERY_SECONDS, share = STAGE_SHARE, rest = REST_SHARE, sinceLock = true, clock = () => performance.now(), reading = {}, follow = true } = options;
+    const { windowSeconds = STACK_SECONDS, firstSeconds = FIRST_READING_SECONDS, everySeconds = READING_EVERY_SECONDS, share = STAGE_SHARE, rest = REST_SHARE, sinceLock = true, clock = () => performance.now(), reading = {}, follow = true, escapement = 'lever', readAgain = true } = options;
     const { reachSeconds = Math.max(STACK_SECONDS, windowSeconds) } = options;
     const { fillingSeconds = Math.min(FILLING_EVERY_SECONDS, everySeconds) } = options;
     const fe = bank.envelopeRate;
@@ -235,7 +276,12 @@ export class SoundStage {
     this.idle = 'waiting';
     /** The stretch started again because the watch changed, and nothing has been read since. */
     this.restarted = false;
-    /** @type {null | {steps: Generator<void, SoundsReading, void>, startedAt: number, every: number, window: [number, number], computeMs: number, blockStarts: number[], bph: number}} */
+    /**
+     * The reading in progress. `again` marks the second reading of a refused reading's beats at
+     * the other escapement's lift angle, which is only judged; `beats` keeps a first reading's
+     * beats for it.
+     * @type {null | {steps: Generator<void, SoundsReading, void>, startedAt: number, every: number, window: [number, number], computeMs: number, blockStarts: number[], bph: number, liftAngle: number, again: boolean, beats: null | {timed: Extract<import('./amplitude.js').StackedBeats, {why: null}>, onTrend: import('./amplitude.js').StackedBeats|null}}}
+     */
     this.job = null;
     /** @type {SoundsReading|null} the latest reading */
     this.reading = null;
@@ -251,6 +297,7 @@ export class SoundStage {
     this.workedAt = 0;
     this.computeMs = 0;
     this.finished = 0;
+    this.againFinished = 0;
     this.longestStepMs = 0;
     this.follow = follow;
     /** The slow filter that follows the amplitude, fed with each reading's blocks. */
@@ -261,6 +308,54 @@ export class SoundStage {
     this.trackBph = null;
     /** Cleaned samples received by the latest audio block, for the filter's staleness. */
     this.now = 0;
+    /** @type {Escapement} the escapement set */
+    this.escapement = escapement;
+    this.readAgain = readAgain;
+    /**
+     * A reading finished and not yet judged, with the lift angle it was made at: judging needs
+     * what the pipeline knows of the watch as it stands when the reading is done.
+     * @type {{reading: SoundsReading, liftAngle: number} | null}
+     */
+    this.toJudge = null;
+    /** @type {Escapement|null} the call the latest calls agree on */
+    this.agreedOn = null;
+    /** Calls in a row agreeing on it. */
+    this.agreeing = 0;
+    /** @type {Escapement|null} the escapement to ask the user about */
+    this.prompt = null;
+    /** @type {{call: Escapement|null, ratio: number|null, liftAngle: number} | null} the latest reading judged */
+    this.lastJudged = null;
+    /** Readings judged since the lock. */
+    this.judged = 0;
+  }
+
+  /**
+   * Forget the calls and the prompt: at a new lock, which may be another watch, and when
+   * another escapement is set, which the calls were compared with.
+   */
+  clearCalls() {
+    this.agreedOn = null;
+    this.agreeing = 0;
+    this.prompt = null;
+    this.lastJudged = null;
+    this.judged = 0;
+    this.toJudge = null;
+  }
+
+  /**
+   * Another escapement is set: the calls so far were compared with the old one, and a reading
+   * being made again at the other escapement's lift angle was chosen by it.
+   * @param {Escapement} escapement
+   */
+  setEscapement(escapement) {
+    if (escapement === this.escapement) return;
+    this.escapement = escapement;
+    if (this.job && this.job.again) {
+      this.job = null;
+      this.credit = 0;
+    }
+    if (this.prompt !== null || this.judged > 0) this.version++;
+    this.clearCalls();
   }
 
   /**
@@ -287,6 +382,16 @@ export class SoundStage {
    * @param {number} since cleaned position at which the new lock appeared, or where the lock was lost
    */
   reset(since) {
+    this.begin(since);
+    if (this.prompt !== null || this.judged > 0) this.version++;
+    this.clearCalls();
+  }
+
+  /**
+   * Start the stretch of beats from a cleaned position, with nothing read from it yet.
+   * @param {number} since
+   */
+  begin(since) {
     this.since = since;
     this.nextAt = since;
     this.idle = 'waiting';
@@ -307,11 +412,13 @@ export class SoundStage {
 
   /**
    * The watch changed: start the stretch of beats again from where it changed, as at a new
-   * lock, so that no reading mixes beats from before the change with beats from after it.
+   * lock, so that no reading mixes beats from before the change with beats from after it. The
+   * calls on the escapement stand: an adjustment changes the watch's rate or beat error, not
+   * its escapement.
    * @param {number} since cleaned position of the first beat after the change
    */
   restart(since) {
-    this.reset(since);
+    this.begin(since);
     this.idle = 'changed';
     this.restarted = true;
     // The reason shown changes even when there was nothing to drop.
@@ -355,13 +462,14 @@ export class SoundStage {
     this.forget();
   }
 
-  /** Forget the reading and the one in progress. */
+  /** Forget the reading and the one in progress, and a reading not yet judged. */
   drop() {
     if (this.job || this.reading) this.version++;
     this.job = null;
     this.reading = null;
     this.made = null;
     this.credit = 0;
+    this.toJudge = null;
   }
 
   /**
@@ -444,9 +552,19 @@ export class SoundStage {
       for (let a = this.nextBlock; a + BLOCK_SECONDS <= window[1] + BLOCK_END_SLACK_S; a += BLOCK_SECONDS) blockStarts.push(a);
     }
     const steps = readBeatsSteps(timed.beats, this.fe, timed.gapMs, input.bph, this.liftAngle, { ...this.readOptions, irregular: false, halfway: false, onTrend, blockStarts });
-    this.job = { steps, startedAt: now, every, window, computeMs: 0, blockStarts, bph: input.bph };
+    this.job = { steps, startedAt: now, every, window, computeMs: 0, blockStarts, bph: input.bph, liftAngle: this.liftAngle, again: false, beats: { timed, onTrend } };
     this.credit = 0;
     this.workedAt = NaN;
+  }
+
+  /**
+   * The lift angle a reading refused for its lift time is read again at: the other
+   * escapement's, unless that is the angle already set, or reading again is switched off.
+   * @returns {number|null}
+   */
+  otherLiftAngle() {
+    const other = KIND_LIFT_ANGLE[this.escapement === 'coaxial' ? 'lever' : 'coaxial'];
+    return this.readAgain && other !== this.liftAngle ? other : null;
   }
 
   /**
@@ -456,8 +574,7 @@ export class SoundStage {
    * @param {number} seconds length of the audio block
    */
   work(now, seconds) {
-    const job = this.job;
-    if (!job) return;
+    if (!this.job) return;
     const t0 = this.clock();
     const block = seconds * 1e3;
     if (this.share === Infinity) {
@@ -472,27 +589,49 @@ export class SoundStage {
     this.workedAt = t0;
     if (!(this.credit > 0)) return;
     let t = t0;
-    /** @type {SoundsReading|null} */
-    let done = null;
-    while (t - t0 < this.credit) {
-      const step = job.steps.next();
-      const after = this.clock();
-      if (after - t > this.longestStepMs) this.longestStepMs = after - t;
-      t = after;
-      if (step.done) {
-        done = step.value;
-        break;
+    // A reading refused for its lift time is followed at once by its second reading, which
+    // takes what is left of the time.
+    while (this.job && t - t0 < this.credit) {
+      const current = this.job;
+      const from = t;
+      /** @type {SoundsReading|null} */
+      let done = null;
+      while (t - t0 < this.credit) {
+        const step = current.steps.next();
+        const after = this.clock();
+        if (after - t > this.longestStepMs) this.longestStepMs = after - t;
+        t = after;
+        if (step.done) {
+          done = step.value;
+          break;
+        }
       }
+      current.computeMs += t - from;
+      if (done) this.complete(current, done, now);
     }
     const spent = t - t0;
-    this.credit -= spent;
-    job.computeMs += spent;
     this.computeMs += spent;
-    if (!done) return;
+    this.credit = this.job ? this.credit - spent : 0;
+  }
+
+  /**
+   * A reading is done: publish it, or, for a second reading, keep it to be judged.
+   * @param {NonNullable<SoundStage['job']>} job
+   * @param {SoundsReading} done
+   * @param {number} now
+   */
+  complete(job, done, now) {
     this.job = null;
-    this.credit = 0;
-    this.finished++;
     const took = now - job.startedAt;
+    if (job.again) {
+      this.againFinished++;
+      // Never shown and never fed to the filter. The next reading rests after it as after any
+      // other, so that the two together keep to the stage's share of the time.
+      this.nextAt = Math.max(this.nextAt, now + Math.max(1, Math.round(this.rest * took)));
+      this.toJudge = { reading: done, liftAngle: job.liftAngle };
+      return;
+    }
+    this.finished++;
     this.nextAt = Math.max(job.startedAt + job.every, now + Math.max(1, Math.round(this.rest * took)));
     if (done.why === null && done.blocks) {
       // Every reading made feeds the filter, whether or not its own amplitude is fit to show
@@ -503,12 +642,62 @@ export class SoundStage {
       if (job.blockStarts.length) this.nextBlock = job.blockStarts[job.blockStarts.length - 1] + BLOCK_SECONDS;
     }
     this.publish(done, job.window, job.computeMs / 1e3, took / this.fe);
+    const other = done.why === 'lift-range' && job.beats ? this.otherLiftAngle() : null;
+    if (other === null || !job.beats) {
+      this.toJudge = { reading: done, liftAngle: job.liftAngle };
+      return;
+    }
+    // A co-axial's time from unlock to lock is too short to believe at a Swiss lever's 52°, so
+    // at the lever setting every reading of the Omega 3861 was refused and nothing could be
+    // told (2 December 2026). The same beats are read again at the other escapement's angle.
+    // A refused reading stops before its resamples, so the two together cost about one reading.
+    const { timed, onTrend } = job.beats;
+    const steps = readBeatsSteps(timed.beats, this.fe, timed.gapMs, job.bph, other, { ...this.readOptions, irregular: false, halfway: false, onTrend, blockStarts: [] });
+    this.job = { steps, startedAt: now, every: 0, window: job.window, computeMs: 0, blockStarts: [], bph: job.bph, liftAngle: other, again: true, beats: null };
+  }
+
+  /**
+   * Judge the latest reading finished, if it has not been: call the escapement from it when its
+   * beat error from the unlocks is fit to show, and count the call. The pipeline calls this as
+   * soon as a reading is done, with what it knows of the watch then.
+   * @param {boolean} irregular the pipeline finds the watch's beats falling at scattered times
+   * @param {boolean} halfway it finds a beat halfway between the tick and the tock
+   */
+  judge(irregular, halfway) {
+    const pending = this.toJudge;
+    if (!pending) return;
+    this.toJudge = null;
+    const r = pending.reading;
+    // Only from a beat error that may be shown (decided on 21 November 2026): a reading whose
+    // unlock was lost can put the impulse where the unlock is looked for and look like a
+    // co-axial, as one of the ETA's did on 1 December.
+    const shown = r.why === null && heldBack(r, irregular, halfway).beatError === null;
+    const call = shown && r.impulseRatio !== null ? escapementOf(r.impulseRatio) : null;
+    this.lastJudged = { call, ratio: r.impulseRatio, liftAngle: pending.liftAngle };
+    this.judged++;
+    if (call !== null) {
+      if (call === this.agreedOn) {
+        this.agreeing++;
+      } else {
+        this.agreedOn = call;
+        this.agreeing = 1;
+      }
+      if (this.agreeing >= AGREEING_CALLS && call !== this.escapement) this.prompt = call;
+    }
+    this.version++;
+  }
+
+  /** @returns {EscapementReport} */
+  escapementReport() {
+    const last = this.lastJudged;
+    return { prompt: this.prompt, call: last ? last.call : null, agreeing: this.agreeing, ratio: last ? last.ratio : null, liftAngle: last ? last.liftAngle : null, judged: this.judged };
   }
 
   /**
    * Take the reading in progress to its end in one go. This is for the end of the audio, at
    * Stop or where a recording finishes: no beats are left for the work to keep out of the way
-   * of, and no audio blocks to spread it over. No reading is started.
+   * of, and no audio blocks to spread it over. No reading of new beats is started; a reading
+   * refused for its lift time is read again, as during the run, so that it can be judged.
    * @param {number} now cleaned samples received so far
    */
   finish(now) {
@@ -547,7 +736,7 @@ export class SoundStage {
     const r = this.reading;
     const made = this.made;
     /** @type {SoundsReport} */
-    const out = { liftAngle: this.liftAngle, amplitude: null, amplitudeSd: null, amplitudeWhy: this.idle, beatErrorMs: null, beatOffsetMs: null, beatErrorSd: null, beatErrorWhy: this.idle, liftMs: null, liftSd: null, window: null, detail: null, track: this.trackReport(this.idle, halfway) };
+    const out = { liftAngle: this.liftAngle, amplitude: null, amplitudeSd: null, amplitudeWhy: this.idle, beatErrorMs: null, beatOffsetMs: null, beatErrorSd: null, beatErrorWhy: this.idle, liftMs: null, liftSd: null, window: null, detail: null, track: this.trackReport(this.idle, halfway), escapement: this.escapementReport() };
     if (!r || !made) return out;
     out.window = made.window;
     out.detail = {
@@ -633,6 +822,7 @@ export class SoundStage {
     return {
       seconds: this.computeMs / 1e3,
       readings: this.finished,
+      again: this.againFinished,
       lastSeconds: this.made ? this.made.computeSeconds : null,
       lastAudioSeconds: this.made ? this.made.audioSeconds : null,
       longestStepSeconds: this.longestStepMs / 1e3,

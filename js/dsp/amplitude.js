@@ -28,6 +28,10 @@
 // placed on the trend of its type's timestamps, and the difference between the two readings of
 // each is added to its stated scatter (the placement check).
 //
+// The plain average's sounds also tell the escapement (milestone 8 step 6, `impulseRatio`): a
+// co-axial's two beats reach their impulse at different places between unlock and lock, a Swiss
+// lever's at the same place.
+//
 // The same blocks serve milestone 8's step 5, which follows the amplitude over time
 // (js/dsp/amplitude-tracker.js): a reading can also measure the 10 s blocks completed since the
 // last, each block's time from unlock to lock against the reading's own averaged beat, as
@@ -171,6 +175,30 @@ export const LINED_NEAR_MS = 1;
  * trend that the placement check puts every beat on.
  */
 export const TREND_BEATS = 15;
+/**
+ * A reading whose one beat takes at least this many times as long as the other from its impulse
+ * to its lock is a co-axial's (decided on 2 December 2026). In Lawrence's recordings since
+ * 14 November the Omega 3861's shown readings gave 1.55 to 1.94 in real time: its two beats are
+ * impulses of different wheels, one about 0.4 of the way from unlock to lock and the other
+ * about 0.65. The Swiss levers' gave 1.00 to 1.10, their one impulse falling at the same place
+ * in both beats.
+ */
+export const COAXIAL_RATIO = 1.4;
+/**
+ * A reading whose ratio is at most this is a Swiss lever's. Between it and COAXIAL_RATIO nothing
+ * is said: simulated levers built unequal on purpose, their lifts 17% or 25% apart or their
+ * impulses 1.5 ms apart, gave 1.27 to 1.39. One 27% unequal at 290 degrees, its impulse a fixed
+ * time after its unlock, gave 1.44 and is called a co-axial (tests/sounds-watches.test.js).
+ */
+export const LEVER_RATIO = 1.2;
+/**
+ * The lift angle each escapement is read at when its own is not known: the app's default for a
+ * Swiss lever, and for a co-axial the Omega 3861's, as the simulator's watches have. A reading
+ * refused for its time from unlock to lock is read again at the escapement's that is not set,
+ * and Switch on the escapement prompt sets it with the escapement (decided on 2 December 2026).
+ * @type {Record<import('./estimate.js').Escapement, number>}
+ */
+export const KIND_LIFT_ANGLE = { lever: 52, coaxial: 36 };
 
 /**
  * Why there is no reading.
@@ -391,6 +419,9 @@ export const TREND_BEATS = 15;
  * @property {Held|null} amplitudeHeld and the amplitude
  * @property {LiftBlock[]|null} blocks the blocks asked for with `blockStarts`, measured against
  *   this reading's averaged beat; null when none were asked for or the reading was not made
+ * @property {number|null} impulseRatio the longer of the two beats' times from impulse to lock
+ *   over the shorter, in the plain average, which tells the escapement (`impulseRatio`); null
+ *   without a pair, or when a beat has no sound between its unlock and its lock
  */
 
 /**
@@ -565,7 +596,49 @@ export function noReading(bph, liftAngle, counts, why) {
     beatErrorHeld: null,
     amplitudeHeld: null,
     blocks: null,
+    impulseRatio: null,
   };
+}
+
+/**
+ * The longer of the two beats' times from impulse to lock over the shorter. Each beat's impulse
+ * is taken as its loudest sound between its unlock and its lock. A Swiss lever gives both beats
+ * the same impulse, from the one pallet fork, so the ratio is near 1. A co-axial's two beats are
+ * impulses of different parts, at different places within the lift, so one beat's impulse lies
+ * further from its lock than the other's. Until 2 December 2026 the escapement was to be told
+ * from how much further apart the loudest sounds were than the unlocks and from how far the two
+ * times from unlock to lock differed; on Lawrence's recordings since 14 November those called
+ * 49 of the Swiss levers' 115 shown readings a co-axial.
+ * @param {[AveragedBeat, AveragedBeat]} beats the plain average's tick and tock
+ * @param {Pair} pair the unlock and the lock chosen in them
+ * @returns {number|null} null when a beat has no sound between its unlock and its lock
+ */
+export function impulseRatio(beats, pair) {
+  /** @type {number[]} */
+  const toLock = [];
+  for (const j of [0, 1]) {
+    const unlock = pair.unlock[j].onsetMs;
+    const lock = pair.lock[j].onsetMs;
+    /** @type {Sound|null} */
+    let impulse = null;
+    for (const s of beats[j].sounds) {
+      if (s.onsetMs > unlock && s.onsetMs < lock && (!impulse || s.level > impulse.level)) impulse = s;
+    }
+    if (!impulse) return null;
+    toLock.push(lock - impulse.onsetMs);
+  }
+  return Math.max(toLock[0], toLock[1]) / Math.min(toLock[0], toLock[1]);
+}
+
+/**
+ * The escapement a ratio from `impulseRatio` points to, or null between the two lines.
+ * @param {number} ratio
+ * @returns {'coaxial'|'lever'|null}
+ */
+export function escapementOf(ratio) {
+  if (ratio >= COAXIAL_RATIO) return 'coaxial';
+  if (ratio <= LEVER_RATIO) return 'lever';
+  return null;
 }
 
 /**
@@ -968,6 +1041,7 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
   const { pair, why, refusedLiftMs } = pairBeats(averaged[0].sounds, averaged[1].sounds, bph, liftAngle, options);
   if (!pair) return { ...out, why, refusedLiftMs };
   out.pair = pair;
+  out.impulseRatio = impulseRatio(averaged, pair);
   yield;
 
   /** @param {0|1} j @param {Int32Array|null} d the averaged beat of the beats drawn, or of all */

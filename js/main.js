@@ -3,7 +3,7 @@
 // in real time for the simulator and recordings; the worker's events update the measurement
 // model, and the screen is redrawn from the model.
 
-import { Measurement, formatRate, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, liftHint, readingsLine, stateText, irregularWarning, shiftEvent, microphoneProblem, describeInput, formatDuration, saveLabel, recordingMegabytes } from './ui/model.js';
+import { Measurement, formatRate, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, liftHint, escapementPrompt, readingsLine, stateText, irregularWarning, shiftEvent, microphoneProblem, describeInput, formatDuration, saveLabel, recordingMegabytes } from './ui/model.js';
 import { TraceView } from './ui/trace.js';
 import { WaveformView } from './ui/waveform.js';
 import { ScreenWake } from './ui/wake.js';
@@ -27,6 +27,7 @@ import { loadSettings, saveSettings, clean, loadLog, saveLog, BEAT_RATES, AVERAG
  * @typedef {import('./dsp/session.js').Load} Load
  * @typedef {import('./dsp/estimate.js').Escapement} Escapement
  * @typedef {import('./store.js').Sensitivity} Sensitivity
+ * @typedef {import('./store.js').Settings} Settings
  * @typedef {import('./ui/positions.js').PositionId} PositionId
  */
 
@@ -62,6 +63,10 @@ const ui = {
   beatError: $('beat-error'),
   beatErrorWhy: $('beat-error-why'),
   liftHint: $('lift-hint'),
+  escapementPrompt: $('escapement-prompt'),
+  escapementPromptText: $('escapement-prompt-text'),
+  escapementSwitch: $('escapement-switch'),
+  escapementKeep: $('escapement-keep'),
   irregular: $('irregular'),
   irregularText: $('irregular-text'),
   numBeatError: $('num-beat-error'),
@@ -180,6 +185,8 @@ let target = nextPosition(log);
  * @property {number} interruptions so far
  * @property {PositionId|null} savedAs the position this run's reading was saved as; a run's
  *   reading is saved once at most
+ * @property {boolean} kept Keep was chosen on the escapement prompt, which then stays away for
+ *   the rest of the run
  */
 /** @type {Run|null} */
 let run = null;
@@ -408,7 +415,7 @@ async function start(fromSettings = false) {
  * @returns {Run}
  */
 function newRun(kind, name, duration, sampleRate, escapement, liftAngle) {
-  return { kind, name, duration, sampleRate, escapement, liftAngle, running: false, ended: false, finished: false, stopping: false, closing: false, changedAfter: false, fed: 0, posted: 0, answered: 0, offset: 0, interrupted: false, resumed: false, interruptions: 0, savedAs: null };
+  return { kind, name, duration, sampleRate, escapement, liftAngle, running: false, ended: false, finished: false, stopping: false, closing: false, changedAfter: false, fed: 0, posted: 0, answered: 0, offset: 0, interrupted: false, resumed: false, interruptions: 0, savedAs: null, kept: false };
 }
 
 /**
@@ -651,6 +658,8 @@ function restart(fromSettings = false) {
 // ---- Drawing -------------------------------------------------------------------------------
 
 let pending = false;
+/** The escapement prompt on the screen, for its buttons. @type {ReturnType<typeof escapementPrompt>} */
+let shownPrompt = null;
 function schedule() {
   if (pending) return;
   pending = true;
@@ -702,6 +711,12 @@ function render() {
   const hint = liftHint(fromSettings ? settings.escapement : escapement, fromSettings ? settings.liftAngle : lift);
   ui.liftHint.hidden = hint === null;
   ui.liftHint.textContent = hint || '';
+  // The escapement prompt, when two readings in a row suggest the other escapement. It stays
+  // beside a stopped run's readings, so that a recording that ends soon after it can still be
+  // answered.
+  shownPrompt = escapementPrompt(tracking ? r : null, fromSettings ? settings.escapement : escapement, !!(run && run.kept));
+  ui.escapementPrompt.hidden = shownPrompt === null;
+  ui.escapementPromptText.textContent = shownPrompt ? shownPrompt.text : '';
   // The escapement and lift angle shown are those the readings were made with: a demo's own.
   ui.sub.textContent = readingsLine({ bph: m.bph || settings.bph, escapement, liftAngle: lift, averagingSeconds: settings.averagingSeconds, span, tracking });
   // Irregular running: a warning in the readout, for as long as the latest readings say so.
@@ -1224,12 +1239,22 @@ function showSettings() {
  * @param {boolean} reset the values are Reset to defaults
  */
 function applySettings(reset) {
-  const before = settings;
   const values = Object.fromEntries(new FormData(ui.settingsForm));
   // An empty or out-of-range lift angle keeps the previous value.
-  if (values.liftAngle === '' || !Number.isFinite(Number(values.liftAngle))) values.liftAngle = String(before.liftAngle);
+  if (values.liftAngle === '' || !Number.isFinite(Number(values.liftAngle))) values.liftAngle = String(settings.liftAngle);
   // Settings kept elsewhere on the screen (the microphone) are not in this form.
-  settings = clean({ ...before, ...values });
+  useSettings(clean({ ...settings, ...values }), reset);
+}
+
+/**
+ * Keep new settings and apply them to the run, from the Settings dialog or from Switch on the
+ * escapement prompt.
+ * @param {Settings} after
+ * @param {boolean} reset the values are Reset to defaults
+ */
+function useSettings(after, reset) {
+  const before = settings;
+  settings = after;
   saveSettings(settings);
   // The theme changes at once; the charts are drawn again with its colours below.
   if (settings.theme !== before.theme) applyTheme(settings.theme);
@@ -1258,6 +1283,30 @@ function applySettings(reset) {
   schedule();
 }
 ui.settingsForm.addEventListener('change', () => applySettings(false));
+
+// Switch on the escapement prompt sets the escapement the sounds suggest and that kind's lift
+// angle together, 52 degrees for a Swiss lever and 36 for a co-axial. A demo or a Simulator run
+// has its own escapement and lift angle, which Switch changes, leaving Settings for the user's
+// own watch as they are; a microphone or file run is measured with Settings, so Switch changes
+// Settings (decided on 2 December 2026).
+ui.escapementSwitch.addEventListener('click', () => {
+  const prompt = shownPrompt;
+  if (!prompt || !run) return;
+  if (run.kind === 'demo' || run.kind === 'simulator') {
+    run.escapement = prompt.escapement;
+    run.liftAngle = prompt.liftAngle;
+    if (run.running) worker.postMessage({ type: 'settings', changes: { escapement: prompt.escapement, liftAngle: prompt.liftAngle } });
+    schedule();
+  } else {
+    useSettings({ ...settings, escapement: prompt.escapement, liftAngle: prompt.liftAngle }, false);
+  }
+});
+// Keep leaves the escapement as it is and silences the prompt for the rest of the run; it can
+// come again after the next Start.
+ui.escapementKeep.addEventListener('click', () => {
+  if (run) run.kept = true;
+  schedule();
+});
 // Reset to defaults puts this dialog's settings back as a first visit has them, and applies them
 // all: a new beat rate or mains frequency restarts the measurement, and a running demo or
 // simulator takes the escapement and lift angle too, whatever they were. The settings kept
