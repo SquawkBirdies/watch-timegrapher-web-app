@@ -40,6 +40,7 @@ import { robustLine, median, mean, std, percentile } from './mathutil.js';
 import { SoundStage } from './soundstage.js';
 import { SENSITIVITY, DEFAULT_SENSITIVITY, StepWatch, timedGaps } from './steps.js';
 import { tickByGap, tickByLift } from './names.js';
+import { lineJump, lineDisagreement, JUMP_MS, JUMP_Z, JUMP_SPREAD_SECONDS, SETTLE_TIMESTAMPS, SETTLE_MS, RESTART_HOLD_SECONDS } from './jumps.js';
 
 /**
  * @typedef {Object} PipelineOptions
@@ -86,6 +87,10 @@ import { tickByGap, tickByLift } from './names.js';
  * @property {boolean} [clockFromBeats] false lets a repeat analysis restart the clock for a lost
  *   lock at the end of its audio, as before 29 November 2026, so that a lock lasts up to 5 s
  *   longer when one falls just after the watch is taken away
+ * @property {boolean} [followJumps] false keeps the rate's stretch of beats through a jump in the
+ *   timestamps, and after a new lock whose beats disagree with it, as before 1 December 2026, so
+ *   that a jump from one of the beat's sounds to another is read as a change of rate
+ *   (js/dsp/jumps.js)
  */
 
 /**
@@ -415,6 +420,20 @@ export class Pipeline {
     this.changesFound = 0;
     /** Times the tracker was started again from the beats because it refused or lagged them. */
     this.resyncs = 0;
+    /**
+     * Where the rate's stretch of beats starts again after a jump in the timestamps or a new lock
+     * whose beats disagree with it (js/dsp/jumps.js); 0 when it has not.
+     */
+    this.rateFrom = 0;
+    /**
+     * A new lock waiting for its first timestamps to be compared with the lines through its own
+     * beats, of type 0 and type 1: from where, and the lines; null once compared.
+     * @type {null | {from: number, lines: (Line|null)[]}}
+     */
+    this.settle = null;
+    /** Times the rate's stretch started again after a jump, and after a new lock's check. */
+    this.jumpsFound = 0;
+    this.settleRestarts = 0;
     /**
      * For each beat type, tick and tock: how closely the sounds of its latest trusted timestamps
      * matched the averaged beat. Kept across repeat analyses, whose new averaged beat is made of
@@ -910,6 +929,15 @@ export class Pipeline {
       });
     }
     if (!lines.some((l) => l !== null)) return false;
+    if (!confirmed) {
+      // A new lock's stretch of beats starts afresh, and its first timestamps are to be compared
+      // with the lines through its own beats.
+      this.rateFrom = 0;
+      /** @type {(Line|null)[]} */
+      const byType = [null, null];
+      for (let j = 0; j < 2; j++) byType[Math.abs((j + shift) % 2)] = lines[j];
+      this.settle = this.options.followJumps === false ? null : { from: this.count, lines: byType };
+    }
     // Which cluster is the tick depends on how the beat numbers continue from the previous lock.
     const parity = Math.abs(shift % 2);
     const geometry = (analysis.clusters[1] + adjusts[1] - analysis.clusters[0] - adjusts[0] - beatPeriod) * (parity === 0 ? 1 : -1);
@@ -1369,8 +1397,10 @@ export class Pipeline {
 
   /**
    * Readings over the averaging window, from the raw timestamps. The window reaches back no
-   * further than the start of the current lock, and is lengthened for faint ticks (see
-   * `averagingSpan`). Beats are grouped by type rather than by
+   * further than the start of the current lock, or where the rate's stretch last started again
+   * (see `rateStart`), and is lengthened for faint ticks (see `averagingSpan`). For
+   * `RESTART_HOLD_SECONDS` after the stretch starts again the timing readings are blank, as before
+   * a lock. Beats are grouped by type rather than by
    * template cluster, because repeat analyses can number the clusters differently. The first
    * readings that make it clear name the tick (see `nameTick`).
    * @returns {ReadingsEvent | null}
@@ -1379,7 +1409,7 @@ export class Pipeline {
     const lock = this.lock;
     if (!lock) return null;
     const span = this.averagingSpan();
-    const from = Math.max(this.lockedFrom, this.count - span);
+    const from = this.rateStart(Math.max(this.lockedFrom, this.count - span));
     const inside = this.dots.filter((d) => d.p >= from);
     if (inside.length === 0) return null;
     // Cluster j of the current template holds beats of type (j + shift) mod 2.
@@ -1400,6 +1430,9 @@ export class Pipeline {
     });
     const referenceGap = (lock.types[1].adjust - lock.types[0].adjust) / this.fe;
     const r = summarize(beats, lock.nominalPeriod, lock.template, lock.clusters, this.fe, this.options.escapement, referenceGap, lock.irregular);
+    if (this.rateFrom > this.lockedFrom && this.count - this.rateFrom < RESTART_HOLD_SECONDS * this.fe) {
+      Object.assign(r, { rate: null, rateSd: null, jitterMs: null, beatErrorMs: null, beatOffsetMs: null, beatErrorDetail: null });
+    }
     // `summarize` compares the template's second cluster with its first. When the first holds
     // the beats of type 1, what it gives for the two is turned round, so that the readings are
     // in the order of the types whichever beat a repeat analysis happened to start on. Until
@@ -1423,6 +1456,89 @@ export class Pipeline {
     if (this.sounds) this.soundsSent = this.sounds.version;
     if (this.tick === null) this.tick = this.nameTick(r, sounds, lock.irregular);
     return { type: 'readings', t: this.toSeconds(this.count), window: [this.toSeconds(inside[0].p), this.toSeconds(inside[inside.length - 1].p)], windowStart: this.toSeconds(from), windowSeconds: span / this.fe, signal, irregular: lock.irregular, sounds, tick: this.tick, ...r };
+  }
+
+  /**
+   * Where the rate's stretch of beats starts: at `from`, or later where it last started again.
+   * It starts again where the timestamps of every timed beat type jump, and at a new lock whose
+   * first timestamps disagree with the lines through its own beats (js/dsp/jumps.js).
+   * @param {number} from where it would start otherwise, absolute position
+   * @returns {number}
+   */
+  rateStart(from) {
+    if (this.options.followJumps === false) return from;
+    let start = Math.max(from, this.rateFrom);
+    const settle = this.settle;
+    if (settle) {
+      const verdict = this.settleVerdict(settle);
+      if (verdict !== null) {
+        this.settle = null;
+        if (verdict) {
+          this.rateFrom = settle.from;
+          this.settleRestarts++;
+          start = Math.max(start, settle.from);
+        }
+      }
+    }
+    const jump = this.jumpAfter(start);
+    if (jump !== null && jump > start) {
+      this.rateFrom = jump;
+      this.jumpsFound++;
+      start = jump;
+    }
+    return start;
+  }
+
+  /**
+   * Whether a new lock's first timestamps disagree with the lines through its own beats: null
+   * until every timed beat type with a line has `SETTLE_TIMESTAMPS` confident timestamps since
+   * the lock, then whether any of them lies off its line (`lineDisagreement`).
+   * @param {{from: number, lines: (Line|null)[]}} settle
+   * @returns {boolean|null}
+   */
+  settleVerdict(settle) {
+    const lock = /** @type {NonNullable<Pipeline['lock']>} */ (this.lock);
+    let waiting = false;
+    let disagrees = false;
+    for (let j = 0; j < 2; j++) {
+      const type = Math.abs((j + this.shift) % 2);
+      const line = settle.lines[type];
+      if (!lock.types[j].tracked || !line) continue;
+      const after = this.dots.filter((d) => d.type === type && d.ok && d.p >= settle.from);
+      if (after.length < SETTLE_TIMESTAMPS) {
+        waiting = true;
+        continue;
+      }
+      const verdict = lineDisagreement(line, after.map((d) => d.n), after.map((d) => d.p), SETTLE_MS * 1e-3 * this.fe);
+      if (verdict.disagrees) disagrees = true;
+    }
+    return waiting ? null : disagrees;
+  }
+
+  /**
+   * Where the confident timestamps since `from` jump, every timed beat type the same way by at
+   * least `JUMP_MS` and `JUMP_Z` standard errors, within `JUMP_SPREAD_SECONDS` of one another
+   * (`lineJump`).
+   * @param {number} from absolute position
+   * @returns {number|null} the position of the first timestamp after the jump, the later of the
+   *   beat types'; null when there is none
+   */
+  jumpAfter(from) {
+    const lock = /** @type {NonNullable<Pipeline['lock']>} */ (this.lock);
+    /** @type {{p: number, jump: number}[]} */
+    const found = [];
+    for (let j = 0; j < 2; j++) {
+      if (!lock.types[j].tracked) continue;
+      const type = Math.abs((j + this.shift) % 2);
+      const ok = this.dots.filter((d) => d.type === type && d.ok && d.p >= from);
+      const jump = lineJump(ok.map((d) => d.n), ok.map((d) => d.p));
+      if (!jump || Math.abs(jump.jump) < JUMP_MS * 1e-3 * this.fe || jump.z < JUMP_Z) return null;
+      found.push({ p: ok[jump.at].p, jump: jump.jump });
+    }
+    if (found.length === 0 || found.some((f) => Math.sign(f.jump) !== Math.sign(found[0].jump))) return null;
+    const ps = found.map((f) => f.p);
+    if (Math.max(...ps) - Math.min(...ps) > JUMP_SPREAD_SECONDS * this.fe) return null;
+    return Math.max(...ps);
   }
 
   /**

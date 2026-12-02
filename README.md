@@ -591,6 +591,36 @@ design (decided on 25 November); in 84 too few sounds were found in the averaged
 unlock and lock fitted, and in 16 the beats were still too few. The input's typical peak was -36 to
 -38 dBFS in every minute. The code before these changes reads it the same.
 
+When the watch is put back, its sound can change while it settles. On Lawrence's capture of
+30 November, not published (issue 40), the Omega was set back down by the phone after being taken
+away about 141 s in. Averaged against the line its beats kept once settled, its main sound arrived
+in the same place while it settled as after, within 0.2 ms, but the first sound of each beat all
+but vanished until about 160.5 s. So the lock found at 161.2 s timed the beats of 153 to 160 s on
+a sound 2 to 3.5 ms later in the beat, and when the first sound came back the timestamps moved to
+it. The rate is a line through the beats since the lock, and it took the jump for a change of
+rate: -13.69 s/day ±5.41 at the lock, +29.97 ±2.36 at 165.3 s and still +12.85 at 174.6 s, against
++0.4 to +0.9 from 175.6 s and +0.2 at the end. Since 1 December the rate's stretch of beats starts
+again (`js/dsp/jumps.js`):
+
+- where the confident timestamps of every timed beat type jump the same way, by 2 ms or more and
+  6 standard errors or more, with at least 6 timestamps on each side. The line may change its
+  slope there too, so that a watch whose rate changes is not taken for a jump;
+- at a new lock, once each beat type has 4 confident timestamps after it, if those of one type
+  lie off the line through the lock's own beats by 1 ms or more and by 3 standard errors.
+
+After either, the rate, and the beat error read from the timestamps, show a dash until the new
+stretch holds 4 s of beats. On that capture the rate now reads -13.69, -14.00 and +0.41 s/day,
+with ±4.8 to 8.2, then a dash at 164.3 s, then +0.9 ±1.4 at 165.3 s and 0.1 to 2.3 with ±0.4 to
+1.4 until it settles. In Node no reading of the six recordings, nor of twelve other captures of
+Lawrence's that are not published, changed. Of 32 simulated watches, the three with a jump in
+their timing of 2.5 or 3 ms had rates off by up to 15.6 to 19.3 s/day before and 0.4 to 2.0 now;
+one watch whose rate swings changed (see the limits below); the others read as before. The jump
+search takes about 0.3% of real time on a computer. With 1 ms in place of 2 it restarted falsely
+on the Mitoma's five-minute capture, whose rate swings by tens of seconds a day within seconds and
+whose largest apparent jump is 1.45 ms; and without the standard errors, the check at a new lock
+restarted on `omega-3861-b.wav`, whose timestamps scatter by about 1 ms, and showed
+-56.5 ±43.2 s/day.
+
 A watch that runs badly does not keep its beats on a regular grid: each beat falls a little
 early or late, by an amount that changes from beat to beat. The pipeline used to take such a
 watch for a faint one, because scattered beats match an averaged beat poorly, and it averaged
@@ -701,20 +731,24 @@ Known limits of the real-time pipeline:
   under handling noise can lose it. With the real handling noise every 15 s, `omega-3861-b.wav`,
   whose timestamps average several cycles, lost its lock 2 and 3 times, where it had kept it, and
   showed its rate for 23 and 25 s of 63; after one new lock it showed +12.87 ± 1.69 s/day for 4 s
-  against -2.7 clean. The ETA's Voice Memos recording with the room 18 dB over its typical peak lost
-  its lock twice instead of once. Without the change, a watch lifted off in a quiet room 1 to 4 s
-  before a repeat analysis showed its readings for up to 9.2 s, against 5.5 s at most with it.
-  Letting an analysis that heard the watch within its last 3 s restart the clock gave up to 8.1 s
-  and took away those extra lost locks; within its last 1.5 s, up to 6.2 s, and it did not. Kept as
-  it is (decided by Lawrence on 29 November 2026).
+  against -2.7 clean, which the restart of 1 December (issue 40) does not change. The ETA's Voice
+  Memos recording with the room 18 dB over its typical peak lost its lock twice instead of once.
+  Without the change, a watch lifted off in a quiet room 1 to 4 s before a repeat analysis showed
+  its readings for up to 9.2 s, against 5.5 s at most with it. Letting an analysis that heard the
+  watch within its last 3 s restart the clock gave up to 8.1 s and took away those extra lost
+  locks; within its last 1.5 s, up to 6.2 s, and it did not. Kept as it is (decided by Lawrence on
+  29 November 2026).
 - The amplitude and beat error give way to noise long before the rate does (see "In noise" above),
   and a faint watch may not lock in noise at all.
-- When the watch is put back by the phone, the new lock can show a rate far out, with a tight
-  uncertainty, for about 14 s (issue 40, open). In Lawrence's capture of 30 November, the lock found
-  at 161.2 s showed -13.69 s/day ±5.41, then +29.97 ±2.36 at 165.3 s, and +0.4 to +0.9 only from
-  175.6 s, the watch running at about +0.2. The timestamps its analysis gave for 153 to 160 s lie 2
-  to 4 ms off the watch's later line, most likely another of each beat's sounds being loudest until
-  the watch settled. The code before pull request 66 does the same.
+- After the watch is put back, the rate's stretch starts again only once 4 timestamps of each beat
+  type follow the new lock, or 6 follow a jump (issue 40, above). On Lawrence's capture of
+  30 November the first three readings after the new lock were still -13.69, -14.00 and
+  +0.41 s/day, with ±4.8 to 8.2. A jump under 2 ms is not caught: on a simulated watch one of
+  1.5 ms moved the rate by up to 9.7 s/day, 13 readings beyond 3 times their stated uncertainty,
+  and one of 0.7 ms by up to 4.6 s/day. On a simulated watch whose rate swings by 40 s/day every
+  70 s, the check at a new lock started the stretch again although nothing had jumped, and the
+  rate's worst error over the run rose from 2.7 to 5.7 s/day. A faint watch timed over several
+  cycles gathers those timestamps more slowly, so its checks come later.
 
 ## The screen: amplitude, beat error and the names of the beats
 
@@ -1511,6 +1545,8 @@ js/dsp/soundstage.js   the same in real time: the envelopes kept, the beats read
                        lock, each reading spread over the audio blocks (milestone 8)
 js/dsp/steps.js        rule B: the stretch of beats starts again when the beat error steps;
                        the sensitivity presets
+js/dsp/jumps.js        the rate's stretch starts again when the timestamps jump, or when a new
+                       lock's first beats disagree with it (issue 40)
 js/dsp/names.js        which beat is the tick: the longer gap after it on a Swiss lever, the
                        longer time from unlock to lock on a co-axial (milestone 8)
 js/dsp/offline.js      runs all stages over a whole recording or a window of it
