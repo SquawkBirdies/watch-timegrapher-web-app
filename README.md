@@ -1211,19 +1211,19 @@ Lawrence ran these on his iPhone with the site as merged from pull request 60, i
 ### Following the amplitude over time (2 December)
 
 Milestone 8's fifth step ports the prototype's slow filter (`tools/prototype/coaxial/track.py`) as
-`js/dsp/track.js`, with the settings decided on 18 November and the way it is fed decided on 1
-December. Each reading of the sounds that is made also measures the 10 s blocks of beats completed
-since the last, counted from the first beat after the lock or a restart: each block's mean time from
-unlock to lock against that reading's own averaged beat, with a scatter from drawing the block's
-beats again 40 times (`liftBlocks` in `js/dsp/amplitude.js`). Where the shifts are zero comes from
-the lined-up average when a sound was lined up, otherwise from the plain average. A one-state
-Kalman filter follows that time from block to block, allowed to wander 2° a second at every
-sensitivity setting. A block more than 3 standard deviations off is left out, and two such blocks
-running that agree start the filter again from them: a sudden change is believed once it is seen
-twice. The screen and the six-position log show the filter's amplitude and its own uncertainty, or
-a dash while that uncertainty is over 5°, as after a block with no measurement, and when no block
-has come for 20 s. The filter starts again at a new lock and whenever rule B starts the stretch
-again. The beat error and the bars on the averaged beat are still the minute's.
+`js/dsp/amplitude-tracker.js`, with the settings decided on 18 November and the way it is fed
+decided on 1 December. Each reading of the sounds that is made also measures the 10 s blocks of
+beats completed since the last, counted from the first beat after the lock or a restart: each
+block's mean time from unlock to lock against that reading's own averaged beat, with a scatter from
+drawing the block's beats again 40 times (`liftBlocks` in `js/dsp/amplitude.js`). Where the shifts
+are zero comes from the lined-up average when a sound was lined up, otherwise from the plain
+average. A one-state Kalman filter follows that time from block to block, allowed to wander 2° a
+second at every sensitivity setting. A block more than 3 standard deviations off is left out, and
+two such blocks running that agree start the filter again from them: a sudden change is believed
+once it is seen twice. The screen and the six-position log show the filter's amplitude and its own
+uncertainty, or a dash while that uncertainty is over 5°, as after a block with no measurement, and
+when no block has come for 20 s. The filter starts again at a new lock and whenever rule B starts
+the stretch again. The beat error and the bars on the averaged beat are still the minute's.
 
 Every reading made feeds the filter, whether or not its own amplitude is fit to show: the minute's
 gates hold back the minute's amplitude, and the filter judges each block itself. The minute's
@@ -1641,14 +1641,14 @@ js/dsp/soundstage.js   the same in real time: the envelopes kept, the beats read
                        lock, each reading spread over the audio blocks (milestone 8)
 js/dsp/steps.js        rule B: the stretch of beats starts again when the beat error steps;
                        the sensitivity presets
-js/dsp/track.js        the amplitude followed over time: a slow filter fed with 10 s blocks
-                       (milestone 8 step 5)
+js/dsp/amplitude-tracker.js  the amplitude followed over time: a slow filter fed with 10 s
+                       blocks (milestone 8 step 5)
 js/dsp/jumps.js        the rate's stretch starts again when the timestamps jump, or when a new
                        lock's first beats disagree with it (issue 40)
 js/dsp/names.js        which beat is the tick: the longer gap after it on a Swiss lever, the
                        longer time from unlock to lock on a co-axial (milestone 8)
 js/dsp/offline.js      runs all stages over a whole recording or a window of it
-js/dsp/tracker.js      Kalman beat tracker
+js/dsp/beat-tracker.js Kalman beat tracker
 js/dsp/pipeline.js     real-time pipeline: listening, tracking, lock lost
 js/dsp/session.js      the pipeline plus a record of its computing time; the speed test
 js/dsp/worker.js       runs a session in a background worker

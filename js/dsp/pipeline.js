@@ -35,7 +35,7 @@ import { analyzeRows } from './offline.js';
 import { buildWeights, correlateAt, addSegment, shapeMatch, pickPeak, pickPeakNear, pickPeaks, matchedFilter, averageCycles, NEAR_MS, LAG_MS } from './timing.js';
 import { summarize, halfwayBeat } from './estimate.js';
 import { SCATTER_LIMIT_MS } from './irregular.js';
-import { BeatTracker } from './tracker.js';
+import { BeatTracker } from './beat-tracker.js';
 import { robustLine, median, mean, std, percentile } from './mathutil.js';
 import { SoundStage } from './soundstage.js';
 import { SENSITIVITY, DEFAULT_SENSITIVITY, StepWatch, timedGaps } from './steps.js';

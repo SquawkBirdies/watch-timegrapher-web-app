@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BeatTracker } from '../js/dsp/tracker.js';
+import { BeatTracker } from '../js/dsp/beat-tracker.js';
 import { seededRandom, gaussianFrom } from '../js/audio/simulator.js';
 
 /**

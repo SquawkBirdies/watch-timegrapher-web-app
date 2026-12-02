@@ -3,9 +3,10 @@
 //
 // js/dsp/sounds.js and js/dsp/amplitude.js do the reading; this file gives them their beats and
 // their time. Each reading made also measures the 10 s blocks of beats completed since the last,
-// counted from the first beat of the stretch, and gives them to the slow filter of js/dsp/track.js,
-// whose amplitude is the one shown (milestone 8 step 5): the minute's own amplitude stays in the
-// report for the diagnostics, and its beat error is the one shown. It keeps the last minute of the envelopes the sounds are read from, as the filter
+// counted from the first beat of the stretch, and gives them to the slow filter of
+// js/dsp/amplitude-tracker.js, whose amplitude is the one shown (milestone 8 step 5): the
+// minute's own amplitude stays in the report for the diagnostics, and its beat error is the one
+// shown. The stage keeps the last minute of the envelopes the sounds are read from, as the filter
 // bank made them, before Cleanup. When a reading is due it cuts every confident beat's stretch
 // out of them and starts the reading on that copy. A reading with its 200 draws takes from half
 // a second to several seconds of computing, so it is taken a few steps at a time: at each audio
@@ -16,7 +17,7 @@
 
 import { STRETCH_BEFORE_S, soundRowIndices } from './sounds.js';
 import { MIN_BEATS, BLOCK_SECONDS, timedBeats, trendBeats, readBeatsSteps, noReading, heldBack } from './amplitude.js';
-import { AmplitudeTrack } from './track.js';
+import { AmplitudeTracker } from './amplitude-tracker.js';
 
 /**
  * @typedef {import('./amplitude.js').SoundsReading} SoundsReading
@@ -131,7 +132,7 @@ const GIVE_UP_SECONDS = 5;
  */
 
 /**
- * The amplitude as the slow filter follows it (js/dsp/track.js), block by block.
+ * The amplitude as the slow filter follows it (js/dsp/amplitude-tracker.js), block by block.
  * @typedef {Object} TrackReport
  * @property {number|null} amplitude in degrees; null for a dash
  * @property {number|null} amplitudeSd the filter's own uncertainty, in degrees; null with it
@@ -253,7 +254,7 @@ export class SoundStage {
     this.longestStepMs = 0;
     this.follow = follow;
     /** The slow filter that follows the amplitude, fed with each reading's blocks. */
-    this.track = new AmplitudeTrack();
+    this.track = new AmplitudeTracker();
     /** @type {number|null} where the next 10 s block for the filter begins, in seconds; null until the stretch's first reading */
     this.nextBlock = null;
     /** @type {number|null} the beat rate the filter's blocks were read at */

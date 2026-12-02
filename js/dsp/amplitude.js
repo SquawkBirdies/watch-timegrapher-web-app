@@ -29,8 +29,8 @@
 // each is added to its stated scatter (the placement check).
 //
 // The same blocks serve milestone 8's step 5, which follows the amplitude over time
-// (js/dsp/track.js): a reading can also measure the 10 s blocks completed since the last, each
-// block's time from unlock to lock against the reading's own averaged beat, as
+// (js/dsp/amplitude-tracker.js): a reading can also measure the 10 s blocks completed since the
+// last, each block's time from unlock to lock against the reading's own averaged beat, as
 // tools/prototype/coaxial/track.py measures its blocks against its reference.
 //
 // A port of tools/prototype/coaxial/events.py (`lift_limits`, `pair_beats`, `amplitude`,
@@ -257,7 +257,7 @@ export const TREND_BEATS = 15;
 
 /**
  * One 10 s block's mean time from unlock to lock, over the tick and the tock, as the amplitude
- * filter takes it (js/dsp/track.js).
+ * filter takes it (js/dsp/amplitude-tracker.js).
  * @typedef {Object} LiftBlock
  * @property {number} start where the block begins, in seconds from the start of the audio
  * @property {[number, number]} beats each type's beats in the block

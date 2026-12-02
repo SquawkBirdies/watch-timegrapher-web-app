@@ -7,7 +7,7 @@
 //   node tools/prototype/coaxial/beats.mjs stream <file.wav> <prefix> [bph]
 //     feeds the first channel to the app's real-time pipeline in co-axial mode and writes
 //     <prefix>.stream.json: the timestamps it reports, and beside each one where a Kalman beat
-//     tracker (js/dsp/tracker.js, run again here over those timestamps) expected the beat
+//     tracker (js/dsp/beat-tracker.js, run again here over those timestamps) expected the beat
 //     before it arrived (`pred`) and placed it afterwards (`post`)
 //
 //   node tools/prototype/coaxial/beats.mjs sim <coaxial|lever> <prefix> ['<json overrides>']
@@ -30,7 +30,7 @@ import { readWav } from '../../../tests/helpers/wav.js';
 import { synthesizeBalanceWatch, coaxialWatch, leverWatch } from '../../../tests/helpers/balance.js';
 import { analyze } from '../../../js/dsp/offline.js';
 import { Pipeline } from '../../../js/dsp/pipeline.js';
-import { BeatTracker } from '../../../js/dsp/tracker.js';
+import { BeatTracker } from '../../../js/dsp/beat-tracker.js';
 import { encodeWav } from '../../../js/audio/wav.js';
 
 /**

@@ -61,7 +61,7 @@ export const STALE_SECONDS = 20;
  *   of the audio
  */
 
-export class AmplitudeTrack {
+export class AmplitudeTracker {
   constructor() {
     /** @type {number|null} the time from unlock to lock, in milliseconds */
     this.state = null;

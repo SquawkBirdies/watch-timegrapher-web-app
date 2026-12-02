@@ -1,12 +1,12 @@
-// Milestone 8 step 5: the amplitude followed over time by a slow filter (js/dsp/track.js), fed
-// with the 10 s blocks each reading of the sounds measures (js/dsp/soundstage.js). The filter's
-// own rules are tested on made-up blocks; in the pipeline, the app's simulated lever and
+// Milestone 8 step 5: the amplitude followed over time by a slow filter
+// (js/dsp/amplitude-tracker.js), fed with the 10 s blocks each reading of the sounds measures
+// (js/dsp/soundstage.js). The filter's own rules are tested on made-up blocks; in the pipeline, the app's simulated lever and
 // co-axial have their amplitude changed while they run, as the Simulator's slider does.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { AmplitudeTrack, DRIFT_DEG, GATE, DASH_DEG, STALE_SECONDS } from '../js/dsp/track.js';
+import { AmplitudeTracker, DRIFT_DEG, GATE, DASH_DEG, STALE_SECONDS } from '../js/dsp/amplitude-tracker.js';
 import { amplitudeOf, BLOCK_SECONDS } from '../js/dsp/amplitude.js';
 import { Pipeline } from '../js/dsp/pipeline.js';
 import { WatchStream, liftSeconds, SIMULATED_LIFT_ANGLE } from '../js/audio/simulator.js';
@@ -39,7 +39,7 @@ function block(k, degrees, sdDegrees = 0.8) {
 /**
  * Feed the blocks one at a time and say what the filter shows after each, as soon as its block
  * has ended.
- * @param {AmplitudeTrack} track
+ * @param {AmplitudeTracker} track
  * @param {LiftBlock[]} blocks
  */
 function after(track, blocks) {
@@ -55,7 +55,7 @@ test('the filter\'s settings are the ones decided: 2 degrees a second, a gate of
 });
 
 test('steady blocks are followed with an uncertainty a little under each block\'s own: at 2 degrees a second the newest block has most of the weight', () => {
-  const track = new AmplitudeTrack();
+  const track = new AmplitudeTracker();
   assert.deepEqual(track.value(0, LIFT, BPH), { amplitude: null, amplitudeSd: null, why: 'none', until: null });
   const seen = after(track, [270.4, 269.2, 270.9, 269.6, 270.3, 269.8].map((a, k) => block(k, a)));
   for (const v of seen) {
@@ -71,7 +71,7 @@ test('steady blocks are followed with an uncertainty a little under each block\'
 });
 
 test('a sudden change is believed once it is seen twice: the first block far off is left out with a dash, and the second, agreeing with it, starts the filter from both', () => {
-  const track = new AmplitudeTrack();
+  const track = new AmplitudeTracker();
   const seen = after(track, [270, 270, 270, 270, 215, 215.6, 215.2].map((a, k) => block(k, a)));
   assert.ok(seen.slice(0, 4).every((v) => v.amplitude !== null && Math.abs(v.amplitude - 270) < 0.5));
   assert.deepEqual([seen[4].amplitude, seen[4].why], [null, 'unsure'], 'the old value is not shown on');
@@ -81,18 +81,18 @@ test('a sudden change is believed once it is seen twice: the first block far off
 });
 
 test('one odd block is left out and the value comes back with the next block that agrees with it; two odd blocks that disagree start nothing', () => {
-  const track = new AmplitudeTrack();
+  const track = new AmplitudeTracker();
   const seen = after(track, [270, 270, 270, 240, 270.5].map((a, k) => block(k, a)));
   assert.deepEqual([seen[3].amplitude, seen[3].why], [null, 'unsure']);
   assert.ok(seen[4].amplitude !== null && Math.abs(seen[4].amplitude - 270.4) < 0.3, `${seen[4].amplitude}`);
   assert.deepEqual([track.restarts, track.gated], [0, 1]);
-  const twice = new AmplitudeTrack();
+  const twice = new AmplitudeTracker();
   after(twice, [270, 270, 270, 240, 300].map((a, k) => block(k, a)));
   assert.deepEqual([twice.restarts, twice.gated], [0, 2]);
 });
 
 test('a block with no measurement leaves a dash until one is measured, and so does a value no block has come for in 20 s', () => {
-  const track = new AmplitudeTrack();
+  const track = new AmplitudeTracker();
   const seen = after(track, [270, 270, null, 270].map((a, k) => block(k, a)));
   assert.deepEqual([seen[2].amplitude, seen[2].why], [null, 'unsure']);
   assert.ok(seen[3].amplitude !== null && seen[3].why === null);
@@ -100,7 +100,7 @@ test('a block with no measurement leaves a dash until one is measured, and so do
   assert.ok(track.value(40 + STALE_SECONDS - 0.1, LIFT, BPH).amplitude !== null);
   assert.deepEqual([track.value(40 + STALE_SECONDS + 0.1, LIFT, BPH).amplitude, track.value(40 + STALE_SECONDS + 0.1, LIFT, BPH).why], [null, 'stale']);
   // A block of its own too scattered to show is carried with those before it.
-  const faint = new AmplitudeTrack();
+  const faint = new AmplitudeTracker();
   const blurred = after(faint, [block(0, 285, 3), block(1, 287, 6.5)]);
   assert.ok(blurred[1].amplitude !== null && /** @type {number} */ (blurred[1].amplitudeSd) < 5, `±${blurred[1].amplitudeSd} from a block of ±6.5`);
   // Cleared, it starts again from nothing.

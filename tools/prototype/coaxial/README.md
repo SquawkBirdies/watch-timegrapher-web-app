@@ -185,8 +185,8 @@ The second decides whether a sound is found. The Omega's unlock is 3.5 to 5.5 dB
 
 The readings above line the beats up on the timestamps of the app's whole-recording analysis.
 `checks.py kalman` lines them up instead on what the app would have in real time: the timestamps
-its real-time pipeline reports, or the beat times of a Kalman tracker (`js/dsp/tracker.js`, run
-again over those timestamps with the pipeline's drift settings), either as the tracker expected
+its real-time pipeline reports, or the beat times of a Kalman tracker (`js/dsp/beat-tracker.js`,
+run again over those timestamps with the pipeline's drift settings), either as the tracker expected
 each beat before it came or as it placed it afterwards. The first 12 beats of each type are left
 out while the tracker settles.
 

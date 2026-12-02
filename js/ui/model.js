@@ -441,7 +441,7 @@ export const AMPLITUDE_BEATS_SECONDS = 20;
 
 /**
  * Seconds of beats in each block that the amplitude is followed by (BLOCK_SECONDS in
- * js/dsp/amplitude.js, as js/dsp/track.js takes them), held together by a test.
+ * js/dsp/amplitude.js, as js/dsp/amplitude-tracker.js takes them), held together by a test.
  */
 export const TRACK_BLOCK_SECONDS = 10;
 
