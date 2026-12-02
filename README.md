@@ -23,8 +23,8 @@ setting in milestone 7, and the two demos of today with the cost of reading the 
 milestone 8), and in Chrome on a computer at phone size, where the microphone was also tested with a
 recording played in as a simulated microphone. The screen of milestone 8's fourth step, which shows
 the amplitude and the beat error from the unlock, was checked on the iPhone on 27 November with the
-Omega demo, the simulator, the audio diagnostic and the Omega live; the ETA has not yet been
-measured live with it.
+Omega demo, the simulator, the audio diagnostic and the Omega live, and that of its fifth step on
+2 December with the simulator, both demos, and the Omega and the ETA live.
 
 Site: <https://squawkbirdies.github.io/watch-timegrapher-web-app/>
 
@@ -351,13 +351,18 @@ The limits so far:
   14 November, whose position was not recorded); between those two days, with starts taken a fifth
   of the way up, the tick's time from unlock to lock fell from about 8.0 to 7.75 ms and the tock's
   stayed at 7.1 ms. So the place where the tick's unlock is found most likely moved, and not the
-  watch's beat, but the sound alone cannot tell which figure is the watch's. On the Omega and the
-  Mitoma the beat error moves by 0.09 ms or less between starts taken halfway and a fifth of the
-  way up. A simulated lever whose tock's unlock rises over 1 ms reads its beat error 0.17 ms high,
-  and 0.11 ms high with the start taken a tenth of the way up. Nothing was changed for it
-  (decided by Lawrence Fan on 1 December): taking every start a fifth of the way up ends the drift
-  within a capture but leaves the days apart, and about doubles the beat error's scatter on
-  simulated co-axials (median ±0.042 to ±0.079 ms).
+  watch's beat, but the sound alone cannot tell which figure is the watch's. Dial down on 2
+  December, two five-minute captures in Safari 1¾ hours apart, not published, read 0.30 to 0.38 ms
+  and 0.14 to 0.26 ms, streamed on a computer at 50°. In every minute of the second the same sound
+  was taken as the unlock, and the tock's unlock to impulse and impulse to lock were both longer
+  than the tick's (2.41 and 5.17 ms against 2.16 and 4.86 ms over its first minute), where in the
+  first capture tick and tock took about 7.2 ms alike: its unlock was not misplaced, but which
+  figure is the watch's is still open. On the Omega and the Mitoma the beat error moves by 0.09 ms
+  or less between starts taken halfway and a fifth of the way up. A simulated lever whose tock's
+  unlock rises over 1 ms reads its beat error 0.17 ms high, and 0.11 ms high with the start taken a
+  tenth of the way up. Nothing was changed for it (decided by Lawrence Fan on 1 December): taking
+  every start a fifth of the way up ends the drift within a capture but leaves the days apart, and
+  about doubles the beat error's scatter on simulated co-axials (median ±0.042 to ±0.079 ms).
 - **The placement check counts the shift it can see, and cannot tell beats that scatter from
   timestamps that do.** It compares two ways of placing the beats, not a reading with the truth: on
   the six faint co-axials above the worst beat error is still 1.8 times its stated scatter off. A
@@ -1266,7 +1271,9 @@ of computing on the phone, spread over twice that, and a block waits for the nex
 ends, so blocks reached the filter more than 20 s after they ended and the dash after 20 s without
 a block fired, with the wrong reason. Replayed with the computing scaled to the phone's, it dashed
 for 83 of 275 s, at 281° to 297° ±0.8° otherwise. Since pull request 72 that dash waits until
-readings have stopped being made, and the replay shows no dash and the same values.
+readings have stopped being made, and the replay shows no dash and the same values. With it, a
+second five-minute run of the ETA live, dial down at 50°, showed both readings from about 32 s and
+no dash after, at 275° ±0.8° and 0.19 ms. Lawrence marked the step's phone check passed that day.
 
 On the recordings, the Omega's capture shows 286° to 291° from 16 s after the lock, where the
 minute shows 288° to 290° from 31 s, and the ETA's 264° to 266°; the three Voice Memos recordings
@@ -1289,9 +1296,8 @@ Limits:
   readings fail and the blocks measured against them read up to 34° off what their block heard, at
   a stated ±0.8° to ±4.9°; the minute's amplitude is held back there and shows 6% of the time, the
   filter's 55 to 65%. On ±15° swings up to 19% of the values shown are more than 5° off their
-  block. A
-  balance's amplitude settles in 16 to 32 s, so torque that changes faster than that moves it
-  less; that is reasoning, not a measurement.
+  block. A balance's amplitude settles in 16 to 32 s, so torque that changes faster than that moves
+  it less; that is reasoning, not a measurement.
 - **A 10 s block is less precise than a minute.** On steady simulated co-axials the filter reads
   1.6° rms against the minute's 0.8°, each value within 3 times its stated uncertainty; on the
   Omega's capture it states ±1.9° to ±3.0° against the minute's ±1.0°.
@@ -1299,8 +1305,9 @@ Limits:
   5 s, reads as its average, 10° to 11° low on the lever.
 - **It follows the amplitude only.** The beat error still rests on up to a minute of beats; rule B
   catches a step in it.
-- **Checked on a computer only,** with simulated watches, the recordings and the captures; nothing
-  yet on the iPhone, and nothing against a timing machine.
+- **Checked on the iPhone only in the runs above,** on 2 December: the Simulator, both demos, and
+  the Omega and the ETA live, dial down. The swings and the errors against the truth were measured
+  on a computer only, and nothing has been compared with a timing machine.
 
 ## Live microphone
 
