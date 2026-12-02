@@ -8,13 +8,13 @@ reading, amplitude (degrees), and draws a real-time trace.
 also be driven by a simulated watch, a Swiss lever or a co-axial, by two demo recordings or by a
 recording of your own. It
 measures continuously, or saves a reading for each of the six positions a watch is checked in.
-Milestone 8, amplitude and a beat error measured from the unlock, is under way: the first four of
+Milestone 8, amplitude and a beat error measured from the unlock, is under way: the first five of
 its six steps are in the code. Since the fourth, the screen shows both, for Swiss-lever and co-axial
-escapements alike, each with its scatter or with a dash and the reason; the beat error first appears
-15 s or more after the lock and the amplitude 20 s or more, and both start again when the beat error
-steps, as after an adjustment, at a sensitivity set in Settings. Following the amplitude over time
-and telling the escapement from the sound are the two steps left. Neither reading has been compared
-with a timing machine.
+escapements alike, each with its uncertainty or with a dash and the reason; both first appear 15 s
+or more after the lock, and both start again when the beat error steps, as after an adjustment, at
+a sensitivity set in Settings. Since the fifth, the amplitude is followed over time in 10 s blocks
+by a slow filter, and the beat error still rests on up to a minute of beats. Telling the escapement
+from the sound is the step left. Neither reading has been compared with a timing machine.
 
 Tested in Safari on an iPhone 17 Pro Max with iOS 27.2 (the audio diagnostic in milestone 4, the
 timegrapher replaying its three demo recordings of the time, all made with Voice Memos, in milestone
@@ -228,7 +228,10 @@ In real time the stage works like this:
   irregular loses its beat error at once and keeps its amplitude; a beat halfway between the tick
   and the tock blanks both. A new lift angle blanks both until they have been read again with it,
   which starts in the next audio block. The averaged beat sent to the screen carries marks where
-  the unlock and the lock start, while an amplitude is shown.
+  the unlock and the lock start, while an amplitude is shown. Since 2 December it also reports the
+  amplitude as a slow filter follows it in 10 s blocks, which is the one on the screen; the
+  minute's own amplitude stays in the report (see [Following the amplitude over
+  time](#following-the-amplitude-over-time-2-december)).
 
 | In real time, each reading finished at once | Lock | First reading | Read |
 | --- | --- | --- | --- |
@@ -388,10 +391,10 @@ The limits so far:
   Lawrence Fan on 27 November). Its beat error is judged by its own scatter, which the smearing
   raises: this watch's was held back for it. No reading of a steady simulated watch was off its
   truth by more than 3 times its scatter at any length tried.
-- **Nothing for the first 15 s after a lock,** or after a restart, and no amplitude for 20 s; for a
-  watch whose unlock is as faint as the Omega's, nothing before about 31 s and nothing steady before
-  about 40 s. Each
-  lost lock starts that wait again.
+- **Nothing for the first 15 s after a lock,** or after a restart. Until 2 December the amplitude
+  waited 20 s; the filter now shows it from the first reading. For a watch whose unlock is as faint
+  as the Omega's, no beat error before about 31 s and none steady before about 40 s, while the
+  filter's amplitude comes at 16 s. Each lost lock starts that wait again.
 - **A reading is not quick, and it is not fresh.** On a computer, in Node, a reading of 60 s of
   beats takes 0.4 to 0.9 s of computing when no sound moves, 4 s when two are lined up (the
   Omega's capture) and 8 s when three are, at 28,800 vph, since every draw then lines its own
@@ -759,7 +762,10 @@ not yet been measured live with it.
 
 **The readout** gives rate, amplitude and beat error. The amplitude is in whole degrees and the beat
 error in hundredths of a millisecond, each with its stated scatter and the stretch of beats it rests
-on underneath, as in "±1.1° over 50 s". Both come from the sounds inside the beats for either
+on underneath, as in "±0.04 over 50 s". Since 2 December the amplitude is the slow filter's, with
+its own uncertainty and how often it is followed, as in "±1.9° every 10 s" ([Following the
+amplitude over time](#following-the-amplitude-over-time-2-december)). Both come from the sounds
+inside the beats for either
 escapement. The gap between the timed beats, which was the Swiss-lever beat error until now, is no
 longer shown, and the log no longer says "not shown: co-axial". A reading that is not shown is a
 dash with the reason under it:
@@ -767,14 +773,14 @@ dash with the reason under it:
 | Under the dash | When |
 | --- | --- |
 | needs 15 s of beats | the lock is younger than that, or its first reading is still being worked out; "needed" once the source has stopped |
-| needs 20 s of beats | amplitude only: the reading's beats span one 10 s block, so a sound that moves within it could not be lined up (since 27 November); "needed" once the source has stopped |
+| needs 20 s of beats | from 27 November until 2 December, amplitude only: the reading's beats span one 10 s block, so a sound that moves within it could not be lined up; "needed" once the source has stopped. The filter now shows the amplitude from that first block |
 | changed: reading again | the gaps between the timed beats stepped, as when the watch is adjusted, and both readings start again from the beats after the step, for 15 s or more (since 27 November) |
 | beats too faint | a beat type's timestamps each average several cycles, so no single beat can be placed |
 | too few clear beats | a lock old enough to have them has fewer than 10 confident beats of a type |
 | sounds not found | no unlock, or no lock to pair with it, in the averaged beats; or two pairs that could each be the lock; or a first sound where the other beat has its impulse, as when an unlock is lost |
 | check the lift angle | the two beats' mean time from the first sound to the lock gives no amplitude between 150° and 330° at the lift angle set |
 | sounds not clear enough | more than 5% of the draws did not find the same sounds |
-| readings too scattered | the draws scatter by more than 0.1 ms, or 5° |
+| readings too scattered | the draws scatter by more than 0.1 ms, or 5°; under the amplitude, also the filter's own uncertainty over 5°, as after a block that gave no measurement or a sudden change seen once |
 | beat timing unsure | the placement check: with the beats on the trend of their timestamps the reading moves too far, or cannot be made |
 | irregular beat | under the beat error only: the watch runs irregularly, and keeps its amplitude |
 | check the beat rate | a beat lies halfway between the tick and the tock, so the beat rate in use is half the watch's own |
@@ -823,8 +829,10 @@ used to follow the latest analysis's own order, and could change sign within a r
 
 **The averaged beat** has a bar for each beat above its curves while an amplitude is shown, from
 where that beat's unlock begins to where its lock begins, with its length beside it: 6.90 and 6.27
-ms on the Omega demo. The amplitude comes from the two lengths. A bar's end that falls outside the
-12 ms shown either side of the beat is cut off there.
+ms on the Omega demo. The bars are the minute's reading; since 2 December the amplitude shown
+follows the same two sounds in 10 s blocks, so it can differ from what the bars' lengths give by a
+few degrees. A bar's end that falls outside the 12 ms shown either side of the beat is cut off
+there.
 
 **A co-axial with a Swiss lever's lift angle.** While the escapement is co-axial and the lift angle
 is above 40°, a note under the readings says that co-axial movements use less, with the two figures
@@ -911,7 +919,8 @@ ms at 26 s and 269° at 32 s.
 
 **The audio diagnostic** takes a lift angle as well (decided on 26 November), 52° unless another is
 typed, and gives the app's own amplitude and beat error in its reading line and in its report, as
-"amplitude 288° ±1.1° over 50 s" or "amplitude — (needs 15 s of beats)". The report keeps the gap
+"amplitude 287° ±1.9° every 10 s" (until 2 December "288° ±1.1° over 50 s", the minute's) or
+"amplitude — (needs 15 s of beats)". The report keeps the gap
 between the timed beats beside them, under that name, with each beat's time from unlock to lock and
 what reading the sounds cost. Until this step the page ran the pipeline without a lift angle and
 called that gap the beat error. The page now starts with the 60-second recording (decided on 26
@@ -1024,8 +1033,13 @@ What this step leaves as it is, and its limits:
   about 40 s after the change. Since 27 November the stretch starts again when the beat error
   steps, and the beat error comes about 16 s after such a change ([Following an
   adjustment](#following-an-adjustment-27-november)). An amplitude change on a Swiss lever moves no
-  gap, so it still waits for the old beats to leave. The fifth step follows the amplitude over time,
-  in 10 s blocks, and is the planned mend for that.
+  gap, so the minute's amplitude still waits for the old beats to leave. Since 2 December the
+  amplitude on the screen follows in 10 s blocks: in Node, with the simulated lever moved from 270°
+  to 215°, the old value stays 10 s, a dash 19 s, and 214° is shown 29 s after; on the co-axial,
+  whose gap moves with it, 215° is shown 16 s after. In headless Chrome, where readings are spread
+  over the audio, the lever took 38 to 39 s, no quicker than before, and the co-axial 24 to 35 s
+  against 47 s ([Following the amplitude over
+  time](#following-the-amplitude-over-time-2-december)). The beat error is not followed this way.
 - **A Swiss lever within about 0.05 ms of in beat may never be named,** and its two lines then
   nearly coincide. On 24 November, of simulated levers 20 s after the lock, all 24 at 0.1 to 0.2 ms
   were named, 10 of 12 at 0.05 ms, and none of 12 in perfect beat. The names follow the sign of the
@@ -1194,6 +1208,87 @@ Lawrence ran these on his iPhone with the site as merged from pull request 60, i
   both times, at 65.5 and 146.2 s, where the code before pull request 66 kept the amplitude to
   79.8 s and the rate to 80.1 s. Lawrence counted issue 38 as fixed.
 
+### Following the amplitude over time (2 December)
+
+Milestone 8's fifth step ports the prototype's slow filter (`tools/prototype/coaxial/track.py`) as
+`js/dsp/track.js`, with the settings decided on 18 November and the way it is fed decided on 1
+December. Each reading of the sounds that is made also measures the 10 s blocks of beats completed
+since the last, counted from the first beat after the lock or a restart: each block's mean time from
+unlock to lock against that reading's own averaged beat, with a scatter from drawing the block's
+beats again 40 times (`liftBlocks` in `js/dsp/amplitude.js`). Where the shifts are zero comes from
+the lined-up average when a sound was lined up, otherwise from the plain average. A one-state
+Kalman filter follows that time from block to block, allowed to wander 2° a second at every
+sensitivity setting. A block more than 3 standard deviations off is left out, and two such blocks
+running that agree start the filter again from them: a sudden change is believed once it is seen
+twice. The screen and the six-position log show the filter's amplitude and its own uncertainty, or
+a dash while that uncertainty is over 5°, as after a block with no measurement, and when no block
+has come for 20 s. The filter starts again at a new lock and whenever rule B starts the stretch
+again. The beat error and the bars on the averaged beat are still the minute's.
+
+Every reading made feeds the filter, whether or not its own amplitude is fit to show: the minute's
+gates hold back the minute's amplitude, and the filter judges each block itself. The minute's
+reading is unchanged on all 62 runs below, as logged to 0.01° and 0.001 ms, and stays in the
+report for the diagnostics. Measuring the blocks adds about 1 to 4% to the stage's computing on a
+computer: 19.7 to 19.9 s against 19.1 to 19.8 s for the Omega's capture, three runs each, and 1%
+on one of Lawrence's five-minute captures.
+
+Measured on a computer, each reading finished at once, on 62 runs: 30 simulated watches of 180 s,
+the Simulator's Swiss lever (28,800 vph at 52°) and co-axial (21,600 vph at 36°), steady, stepped,
+falling, and swinging by ±10°, ±15° and ±30° once a minute and ±15° every 5 s, some at High; the
+six recordings; and 14 of Lawrence's own captures, which are not published.
+
+| | The minute's amplitude, as before | The filter's |
+| --- | --- | --- |
+| First amplitude after the lock | 21 s on the lever; 31 to 72 s on the co-axial; 31 s on the Omega's capture | 16 s on the lever and the Omega's capture; 16 to 21 s on steady co-axials |
+| Lever moved from 270° to 215° | old value 10 to 20 s, a dash 19 to 20 s, right 29 to 40 s after | old value 10 s, a dash 19 s, right 29 s after |
+| Co-axial moved from 270° to 215°, where rule B starts the stretch again | right 37 to 52 s after | right 16 s after |
+| Moved from 285° to 255° | right 30 s after on the lever, 60 s on the co-axial | right 20 s and 30 s after |
+| Steady at 285°, error rms | 1.6° on the lever, 0.8° on the co-axial | 1.7° and 1.6°; no restart and no block left out on 20 steady watches |
+| ±10° and ±15° once a minute | 2 to 39% of the swing kept | 68 to 85% kept, about 12 s behind |
+| ±30° once a minute | shown 6% of the time | values up to 34° off what their block heard (below) |
+
+In the app each reading is spread over the audio and a block waits for the next reading to be
+measured, so a change takes longer than in the table. In headless Chrome, one run each with the
+Simulator's own random seed and the slider moved from 270° to 215° at 60 s: the lever showed the
+old value 16 s, a dash 21 s and 214° 38 and 39 s after, where the code before showed 214° 37 s
+after; the co-axial showed 217° ±4.1° 24 s after and 215° 35 s after, where the code before
+showed 214° 47 s after; and the co-axial's first amplitude came 17 s after the lock against 43 s.
+On the lever, then, the filter is no quicker than the minute after a sudden change in the app.
+
+On the recordings, the Omega's capture shows 286° to 291° from 16 s after the lock, where the
+minute shows 288° to 290° from 31 s, and the ETA's 264° to 266°; the three Voice Memos recordings
+and the no-watch capture show no amplitude, as before. On Lawrence's captures the filter never
+started again of its own accord. On his five-minute Mitoma capture of 22 November it shows a dip of
+about 20° every 100 s or so, recovering over about 40 s, which the minute smooths into 227° to 243°;
+it left out the first block of two of the dips.
+
+At 2° a second the filter gives the newest block most of the weight. Compared on the same runs with
+each block shown alone, it shows a faint co-axial 81% of the time against 66%, at 1.6° rms against
+1.9°, by carrying a block too scattered to show with those before it, and it believes some sudden
+changes one block later (from 285° to 255° on the lever, 19 s against 9 s). Lawrence chose to keep
+the filter on 1 December. At 1° a second it held a wrong value 29 s after a step; at 4° it followed
+as at 2° with more dashes on the co-axial. A 45 s reference (High) and a 60 s one read alike.
+
+Limits:
+
+- **On large swings it shows wrong values with a small uncertainty.** On simulated watches swinging
+  ±30° once a minute, the most Witschi's training document gives for gear meshing, the minute's
+  readings fail and the blocks measured against them read up to 34° off what their block heard, at
+  a stated ±0.8° to ±4.9°; the minute's amplitude is held back there and shows 6% of the time, the
+  filter's 55 to 65%. On ±15° swings up to 19% of the values shown are more than 5° off their
+  block. A
+  balance's amplitude settles in 16 to 32 s, so torque that changes faster than that moves it
+  less; that is reasoning, not a measurement.
+- **A 10 s block is less precise than a minute.** On steady simulated co-axials the filter reads
+  1.6° rms against the minute's 0.8°, each value within 3 times its stated uncertainty; on the
+  Omega's capture it states ±1.9° to ±3.0° against the minute's ±1.0°.
+- **It is about 12 s behind a once-a-minute swing,** and a swing faster than a block, ±15° every
+  5 s, reads as its average, 10° to 11° low on the lever.
+- **It follows the amplitude only.** The beat error still rests on up to a minute of beats; rule B
+  catches a step in it.
+- **Checked on a computer only,** with simulated watches, the recordings and the captures; nothing
+  yet on the iPhone, and nothing against a timing machine.
+
 ## Live microphone
 
 The Microphone tab is the first source and the default. Start asks for the microphone. The
@@ -1333,13 +1428,14 @@ Since milestone 8's fourth step (26 November) the beat error is the one measured
 for either escapement, and each row also keeps the amplitude, both with their scatter and the lift
 angle the amplitude was worked out with: "+1.7 s/d ±0.07 · 0.31 ms · 288°", and under it "beat error
 ±0.04 ms · amplitude ±1.1° at 36° lift". Both need 15 s of beats since the lock (30 s until 27
-November), and the amplitude 20 s, and Save does not wait for them, as decided on 26 November.
-When the rate is ready and they are not, as on a faint watch, the line above the button says "The
-beat error and the amplitude need 15 s of beats: wait for them, or save without.", or "The
-amplitude needs 20 s of beats: wait for it, or save without." when only the amplitude is to come. A
-position saved without them keeps a dash and says "saved before 15 s of beats", "saved before 20 s
-of beats", or "saved while reading again after a change" after a restart; a reading the pipeline
-held back keeps its reason, as on the readout.
+November; the amplitude 20 s from then until 2 December), and Save does not wait for them, as
+decided on 26 November. When the rate is ready and they are not, as on a faint watch, the line above
+the button says "The beat error and the amplitude need 15 s of beats: wait for them, or save
+without." Since 2 December the amplitude kept is the slow filter's, as on the screen, with its own
+uncertainty (decided on 1 December). A position saved without them keeps a dash and says "saved
+before 15 s of beats", or "saved while reading again after a change" after a restart, and one saved
+between 27 November and 2 December may say "saved before 20 s of beats"; a reading the pipeline held
+back keeps its reason, as on the readout.
 The reason comes from the readings, not from the escapement setting, so a co-axial is no longer
 marked "beat error not shown: co-axial". The summary's largest beat error and median amplitude count
 the positions that have one, and each is a dash, with "not read in any position", when none has. The
@@ -1545,6 +1641,8 @@ js/dsp/soundstage.js   the same in real time: the envelopes kept, the beats read
                        lock, each reading spread over the audio blocks (milestone 8)
 js/dsp/steps.js        rule B: the stretch of beats starts again when the beat error steps;
                        the sensitivity presets
+js/dsp/track.js        the amplitude followed over time: a slow filter fed with 10 s blocks
+                       (milestone 8 step 5)
 js/dsp/jumps.js        the rate's stretch starts again when the timestamps jump, or when a new
                        lock's first beats disagree with it (issue 40)
 js/dsp/names.js        which beat is the tick: the longer gap after it on a Swiss lever, the

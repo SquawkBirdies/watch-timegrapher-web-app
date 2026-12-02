@@ -755,7 +755,7 @@ function render() {
 
   // Averaged beat.
   const wave = tracking ? m.waveform : null;
-  // The bars rest on the amplitude's own sounds, so they go when the amplitude does.
+  // The bars rest on the sounds the amplitude is followed by, so they go when the amplitude does.
   const marks = wave && sounds.amplitude !== '—' ? wave.marks : null;
   waveView.set(wave && { ...wave, marks }, src.interrupted ? 'Interrupted' : src.running ? 'Shown once locked' : run && run.posted ? 'No lock' : 'Press Start', m.tick);
   setLegend(ui.waveLegend, wave && m.tick === null ? [['beat', 'tick and tock, not yet named']] : [['tick', 'tick'], ['tock', 'tock']]);
@@ -770,7 +770,7 @@ function render() {
     (wave
       ? `Average of ${wave.cycles} tick–tock cycles: sound level above 1.5 kHz around the moment each beat is timed.`
       : 'Sound level above 1.5 kHz around the moment each beat is timed, averaged over many beats.') +
-    (marks ? " Each bar runs from where a beat's unlock begins to where its lock begins. The amplitude comes from the bars' lengths; the beat error is measured between the two unlocks." : '');
+    (marks ? " Each bar runs from where a beat's unlock begins to where its lock begins, over the last minute of beats. The amplitude follows the time between them every 10 s; the beat error is measured between the two unlocks." : '');
 
   // Source and dock.
   const recordingRun = run && run.kind !== 'simulator' && run.duration !== null;

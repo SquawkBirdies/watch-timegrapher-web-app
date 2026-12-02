@@ -161,9 +161,11 @@ test('a saved reading keeps the rate, its uncertainty and the beats behind them 
   assert.deepEqual([saved.beatErrorMs, saved.beatErrorSd, saved.beatErrorGap, saved.amplitude, saved.amplitudeSd, saved.amplitudeGap, saved.liftAngle], [null, null, 'unmeasured', null, null, 'unmeasured', null]);
   assert.match(describeReading(saved).detail, /^Over a 20 s window · \d+ beats · no beat error or amplitude: not measured$/);
 
-  // With the stage's report on the readings, the log keeps what it shows and why it shows a dash.
+  // With the stage's report on the readings, the log keeps what the screen shows and why it shows
+  // a dash: the amplitude as the slow filter follows it, here the same as the minute's unless
+  // given, and the minute's beat error.
   /** @param {Partial<import('../js/dsp/soundstage.js').SoundsReport>} over @returns {ReadingsEvent} */
-  const withSounds = (over) => ({ ...last, sounds: { liftAngle: 36, amplitude: null, amplitudeSd: null, amplitudeWhy: null, beatErrorMs: null, beatOffsetMs: null, beatErrorSd: null, beatErrorWhy: null, liftMs: null, liftSd: null, window: null, detail: null, ...over } });
+  const withSounds = (over) => ({ ...last, sounds: { liftAngle: 36, amplitude: null, amplitudeSd: null, amplitudeWhy: null, beatErrorMs: null, beatOffsetMs: null, beatErrorSd: null, beatErrorWhy: null, liftMs: null, liftSd: null, window: null, detail: null, track: { amplitude: over.amplitude ?? null, amplitudeSd: over.amplitudeSd ?? null, why: over.amplitudeWhy ?? null, until: null }, ...over } });
   // Saved as soon as the rate allows, 20 s after the lock, while the first reading of the sounds,
   // due after 15 s of beats, is still being worked out: Save does not wait for it.
   const early = takeReading(withSounds({ amplitudeWhy: 'waiting', beatErrorWhy: 'waiting' }), context);
@@ -174,15 +176,23 @@ test('a saved reading keeps the rate, its uncertainty and the beats behind them 
   const changed = takeReading(withSounds({ amplitudeWhy: 'changed', beatErrorWhy: 'changed' }), context);
   assert.ok(changed && changed.beatErrorGap === 'changed' && changed.amplitudeGap === 'changed');
   assert.match(describeReading(changed).detail, /no beat error or amplitude: saved while reading again after a change$/);
-  // Saved with the beat error, before the amplitude's 20 s of beats.
-  const half = takeReading(withSounds({ amplitudeWhy: 'one-block', beatErrorMs: 0.41, beatOffsetMs: 0.41, beatErrorSd: 0.03, window: [8, 23] }), context);
-  assert.ok(half && half.beatErrorMs !== null && half.amplitude === null && half.amplitudeGap === 'one-block');
-  assert.match(describeReading(half).detail, /no amplitude: saved before 20 s of beats$/);
+  // Saved after the first reading, from one 10 s block: the minute's amplitude waits for a second
+  // block, the filter's is shown and kept. A log saved before 2 December 2026 may hold the wait.
+  const half = takeReading(withSounds({ amplitudeWhy: 'one-block', beatErrorMs: 0.41, beatOffsetMs: 0.41, beatErrorSd: 0.03, window: [8, 23], track: { amplitude: 268.23, amplitudeSd: 0.78, why: null, until: 18 } }), context);
+  assert.ok(half && half.beatErrorMs !== null && half.amplitude === 268.23 && half.amplitudeSd === 0.78 && half.amplitudeGap === null);
+  const older = takeReading(withSounds({ amplitudeWhy: 'one-block', beatErrorMs: 0.41, beatOffsetMs: 0.41, beatErrorSd: 0.03, window: [8, 23] }), context);
+  assert.ok(older && older.amplitude === null && older.amplitudeGap === 'one-block');
+  assert.match(describeReading(older).detail, /no amplitude: saved before 20 s of beats$/);
+  // The filter's value is the one kept, not the minute's.
+  const followed = takeReading(withSounds({ amplitude: 288.42, amplitudeSd: 1.14, beatErrorMs: 0.3156, beatErrorSd: 0.0443, window: [8.1, 58.6], track: { amplitude: 287.06, amplitudeSd: 2.12, why: null, until: 48.1 } }), context);
+  assert.ok(followed && followed.amplitude === 287.06 && followed.amplitudeSd === 2.12);
   // The line above Save while they are still to come.
   assert.equal(soundsWaiting(null), false);
   assert.equal(soundsWaiting({ amplitudeWhy: 'waiting', beatErrorWhy: 'waiting' }), true);
   assert.equal(soundsWaiting({ amplitudeWhy: 'changed', beatErrorWhy: 'changed' }), true);
-  assert.equal(soundsWaiting({ amplitudeWhy: 'one-block', beatErrorWhy: null }), 'amplitude');
+  assert.equal(soundsWaiting({ amplitudeWhy: 'one-block', beatErrorWhy: null }), 'amplitude', 'a report from before the filter');
+  assert.equal(soundsWaiting({ amplitudeWhy: 'one-block', beatErrorWhy: null, track: { why: null } }), false, 'the filter does not wait for a second block');
+  assert.equal(soundsWaiting({ amplitudeWhy: 'waiting', beatErrorWhy: 'waiting', track: { why: 'waiting' } }), true);
   assert.equal(soundsWaiting({ amplitudeWhy: 'failing', beatErrorWhy: 'failing' }), false, 'a reading held back is not waited for');
   const step = (/** @type {boolean|'amplitude'} */ waiting) => positionStep({ target: 'dialUp', saved: null, running: true, tracking: true, covered: 20, needed: 20, ready: true, rateSd: 0.1, waiting });
   assert.equal(step('amplitude'), 'Ready to save as Dial up. The amplitude needs 20 s of beats: wait for it, or save without.');

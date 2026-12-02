@@ -296,4 +296,17 @@ test('the app reads back the beat error, amplitude and rate its simulated co-axi
   }
   const last = readings[readings.length - 1];
   assert.ok(last.rate !== null && Math.abs(last.rate - 8) < 0.5, `rate ${last.rate}`);
+  // The amplitude on the screen, as the slow filter follows it block by block (milestone 8 step
+  // 5): from the first reading on, never left out, never started again, each value within 3
+  // times its own uncertainty of the truth. A 10 s block of this faint unlock is less precise
+  // than the minute: up to 6.8 degrees off, at ±3.7.
+  const followed = readings.filter((e) => e.sounds && e.sounds.track.amplitude !== null);
+  assert.ok(followed.length > 40 && followed[0].t < 30, `${followed.length} shown, the first at ${followed.length ? followed[0].t.toFixed(1) : '-'} s`);
+  for (const e of followed) {
+    const t = /** @type {NonNullable<typeof e.sounds>} */ (e.sounds).track;
+    const off = Math.abs(/** @type {number} */ (t.amplitude) - 270);
+    assert.ok(off <= 3 * /** @type {number} */ (t.amplitudeSd), `at ${e.t.toFixed(1)} s, ${t.amplitude} ±${t.amplitudeSd}`);
+  }
+  const stage = /** @type {NonNullable<typeof pipeline.sounds>} */ (pipeline.sounds);
+  assert.deepEqual([stage.track.restarts, stage.track.gated], [0, 0]);
 });

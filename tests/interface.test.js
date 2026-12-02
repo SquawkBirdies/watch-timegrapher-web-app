@@ -12,7 +12,7 @@ import { amplitudeOf, BLOCK_SECONDS } from '../js/dsp/amplitude.js';
 import { encodeWav, decodeWav } from '../js/audio/wav.js';
 import { RecordingSource } from '../js/audio/file-source.js';
 import { Player } from '../js/audio/player.js';
-import { Measurement, traceRange, ticks, formatRate, formatMs, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, soundsInWords, whyWords, liftHint, beatName, shiftEvent, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS, COAXIAL_LIFT_LIMIT, readingsLine, stateText, irregularWarning } from '../js/ui/model.js';
+import { Measurement, traceRange, ticks, formatRate, formatMs, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, soundsInWords, whyWords, liftHint, beatName, shiftEvent, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS, TRACK_BLOCK_SECONDS, COAXIAL_LIFT_LIMIT, readingsLine, stateText, irregularWarning } from '../js/ui/model.js';
 import { FIRST_READING_SECONDS } from '../js/dsp/soundstage.js';
 import { tickByGap, tickByLift, NAME_SD } from '../js/dsp/names.js';
 import { clean, DEFAULTS, SETTINGS_KEY, DIALOG_SETTINGS, withDialogDefaults, settingsChange } from '../js/store.js';
@@ -141,37 +141,45 @@ test('the fine print says what the stage costs, and gives the pipeline\'s own re
   assert.match(stageNote(load, sounds({ amplitudeWhy: 'no-pair', beatErrorWhy: 'no-pair' }, 'no-pair')), /, no reading \(no-pair\)$/);
 });
 
-test('the readout gives the amplitude and the beat error from the sounds inside the beats, each with its scatter, or a dash and the reason in plain words', () => {
+test('the readout gives the amplitude as the slow filter follows it and the beat error from the minute\'s sounds, each with its uncertainty, or a dash and the reason in plain words', () => {
+  /** @param {Partial<import('../js/dsp/soundstage.js').TrackReport>} track @returns {import('../js/dsp/soundstage.js').TrackReport} */
+  const follow = (track) => ({ amplitude: null, amplitudeSd: null, why: null, until: null, ...track });
   /** @param {Partial<import('../js/dsp/soundstage.js').SoundsReport>} over @returns {ReadingsEvent} */
-  const readings = (over) => /** @type {any} */ ({ type: 'readings', t: 60, window: [40, 60], rate: 1, rateSd: 0.1, sounds: { liftAngle: 36, amplitude: null, amplitudeSd: null, amplitudeWhy: null, beatErrorMs: null, beatOffsetMs: null, beatErrorSd: null, beatErrorWhy: null, liftMs: null, liftSd: null, window: null, detail: null, ...over } });
+  const readings = (over) => /** @type {any} */ ({ type: 'readings', t: 60, window: [40, 60], rate: 1, rateSd: 0.1, sounds: { liftAngle: 36, amplitude: null, amplitudeSd: null, amplitudeWhy: null, beatErrorMs: null, beatOffsetMs: null, beatErrorSd: null, beatErrorWhy: null, liftMs: null, liftSd: null, window: null, detail: null, track: follow({}), ...over } });
   const dash = { amplitude: '—', amplitudeNote: '', beatError: '—', beatErrorNote: '' };
   // Not locked, no readings, or a pipeline that was given no lift angle: dashes and nothing said.
-  assert.deepEqual(soundsReadout(false, readings({ amplitude: 288, amplitudeSd: 1 }), 36), dash);
+  assert.deepEqual(soundsReadout(false, readings({ track: follow({ amplitude: 288, amplitudeSd: 1 }) }), 36), dash);
   assert.deepEqual(soundsReadout(true, null, 36), dash);
   assert.deepEqual(soundsReadout(true, /** @type {any} */ ({ ...readings({}), sounds: null }), 36), dash);
-  // Both shown: whole degrees and hundredths of a millisecond, each with its scatter and the
-  // stretch of beats it rests on. The Omega's capture after 50 s of beats.
-  const both = readings({ amplitude: 288.42, amplitudeSd: 1.14, beatErrorMs: 0.3156, beatOffsetMs: -0.3156, beatErrorSd: 0.0443, window: [8.14, 58.63] });
-  assert.deepEqual(soundsReadout(true, both, 36), { amplitude: '288', amplitudeNote: '±1.1° over 50 s', beatError: '0.32', beatErrorNote: '±0.04 over 50 s' });
-  // A scatter is never shown as nothing: at least one unit of the last digit.
-  const tight = soundsReadout(true, readings({ amplitude: 269.6, amplitudeSd: 0.02, beatErrorMs: 0.4934, beatErrorSd: 0.004, window: [8, 38.4] }), 36);
-  assert.deepEqual([tight.amplitude, tight.amplitudeNote, tight.beatError, tight.beatErrorNote], ['270', '±0.1° over 30 s', '0.49', '±0.01 over 30 s']);
+  // Both shown: the filter's whole degrees, with its own uncertainty and how often it is
+  // followed, and the minute's beat error in hundredths of a millisecond, with its scatter and
+  // the stretch of beats it rests on. The minute's own amplitude is not what is shown. The
+  // Omega's capture after 50 s of beats.
+  const both = readings({ amplitude: 288.42, amplitudeSd: 1.14, beatErrorMs: 0.3156, beatOffsetMs: -0.3156, beatErrorSd: 0.0443, window: [8.14, 58.63], track: follow({ amplitude: 287.06, amplitudeSd: 2.12, until: 48.14 }) });
+  assert.deepEqual(soundsReadout(true, both, 36), { amplitude: '287', amplitudeNote: '±2.1° every 10 s', beatError: '0.32', beatErrorNote: '±0.04 over 50 s' });
+  assert.equal(TRACK_BLOCK_SECONDS, BLOCK_SECONDS, 'the words give the blocks\' own length');
+  // An uncertainty is never shown as nothing: at least one unit of the last digit.
+  const tight = soundsReadout(true, readings({ beatErrorMs: 0.4934, beatErrorSd: 0.004, window: [8, 38.4], track: follow({ amplitude: 269.6, amplitudeSd: 0.02 }) }), 36);
+  assert.deepEqual([tight.amplitude, tight.amplitudeNote, tight.beatError, tight.beatErrorNote], ['270', '±0.1° every 10 s', '0.49', '±0.01 over 30 s']);
   // Waiting for beats; once the source has stopped, they will not come.
-  const waiting = readings({ amplitudeWhy: 'waiting', beatErrorWhy: 'waiting' });
+  const waiting = readings({ amplitudeWhy: 'waiting', beatErrorWhy: 'waiting', track: follow({ why: 'waiting' }) });
   assert.deepEqual(soundsReadout(true, waiting, 36), { amplitude: '—', amplitudeNote: 'needs 15 s of beats', beatError: '—', beatErrorNote: 'needs 15 s of beats' });
   assert.equal(soundsReadout(true, waiting, 36, false).amplitudeNote, 'needed 15 s of beats');
   // The same after the watch changed and the stretch of beats started again.
-  const changed = readings({ amplitudeWhy: 'changed', beatErrorWhy: 'changed' });
+  const changed = readings({ amplitudeWhy: 'changed', beatErrorWhy: 'changed', track: follow({ why: 'changed' }) });
   assert.deepEqual(soundsReadout(true, changed, 36), { amplitude: '—', amplitudeNote: 'changed: reading again', beatError: '—', beatErrorNote: 'changed: reading again' });
   assert.equal(BEATS_NEEDED_SECONDS, FIRST_READING_SECONDS, 'the words give the stage\'s own figure');
-  assert.equal(AMPLITUDE_BEATS_SECONDS, 2 * BLOCK_SECONDS, 'and the two blocks the amplitude needs');
-  // The amplitude of a reading with one block of beats waits for two.
-  const oneBlock = readings({ amplitudeWhy: 'one-block', beatErrorWhy: null, beatErrorMs: 0.41, beatErrorSd: 0.03, window: [8, 23] });
-  assert.deepEqual(soundsReadout(true, oneBlock, 36), { amplitude: '—', amplitudeNote: 'needs 20 s of beats', beatError: '0.41', beatErrorNote: '±0.03 over 15 s' });
-  assert.equal(soundsReadout(true, oneBlock, 36, false).amplitudeNote, 'needed 20 s of beats');
+  assert.equal(AMPLITUDE_BEATS_SECONDS, 2 * BLOCK_SECONDS, 'and the two blocks the minute\'s amplitude needs');
+  // The first reading rests on one 10 s block: the minute's amplitude waits for a second, but
+  // the filter shows that block's.
+  const oneBlock = readings({ amplitudeWhy: 'one-block', beatErrorWhy: null, beatErrorMs: 0.41, beatErrorSd: 0.03, window: [8, 23], track: follow({ amplitude: 268.23, amplitudeSd: 0.78, until: 18 }) });
+  assert.deepEqual(soundsReadout(true, oneBlock, 36), { amplitude: '268', amplitudeNote: '±0.8° every 10 s', beatError: '0.41', beatErrorNote: '±0.03 over 15 s' });
+  // The filter unsure, as after a block that gave nothing or a sudden change seen once.
+  const unsure = readings({ beatErrorMs: 0.41, beatErrorSd: 0.03, window: [8, 53], track: follow({ why: 'scatter', until: 48 }) });
+  assert.deepEqual(soundsReadout(true, unsure, 36), { amplitude: '—', amplitudeNote: 'readings too scattered', beatError: '0.41', beatErrorNote: '±0.03 over 45 s' });
   // An irregular watch keeps its amplitude and loses its beat error.
-  const irregular = soundsReadout(true, readings({ amplitude: 269.7, amplitudeSd: 0.84, beatErrorWhy: 'irregular', window: [8, 48] }), 36);
-  assert.deepEqual(irregular, { amplitude: '270', amplitudeNote: '±0.8° over 40 s', beatError: '—', beatErrorNote: 'irregular beat' });
+  const irregular = soundsReadout(true, readings({ beatErrorWhy: 'irregular', window: [8, 48], track: follow({ amplitude: 269.7, amplitudeSd: 0.84 }) }), 36);
+  assert.deepEqual(irregular, { amplitude: '270', amplitudeNote: '±0.8° every 10 s', beatError: '—', beatErrorNote: 'irregular beat' });
   // Every reason the pipeline can give has words, and they are short enough for a narrow column.
   /** @type {import('../js/dsp/soundstage.js').StageWhy[]} */
   const reasons = ['waiting', 'changed', 'one-block', 'few-beats', 'averaged', 'short-stretch', 'few-sounds', 'no-pair', 'lift-range', 'no-middle-sound', 'lined-few-blocks', 'lined-lost', 'lined-far', 'unchecked', 'failing', 'irregular', 'halfway', 'scatter', 'unplaced', 'placement'];
@@ -184,9 +192,9 @@ test('the readout gives the amplitude and the beat error from the sounds inside 
   // has ended, a new setting leaves a dash. The beat error does not depend on the angle.
   assert.deepEqual(soundsReadout(true, both, 38, false), { amplitude: '—', amplitudeNote: 'lift angle changed', beatError: '0.32', beatErrorNote: '±0.04 over 50 s' });
   // The same in a line of text, as the audio diagnostic gives it.
-  assert.deepEqual(soundsInWords(soundsReadout(true, both, 36)), { amplitude: 'amplitude 288° ±1.1° over 50 s', beatError: 'beat error 0.32 ms ±0.04 over 50 s' });
+  assert.deepEqual(soundsInWords(soundsReadout(true, both, 36)), { amplitude: 'amplitude 287° ±2.1° every 10 s', beatError: 'beat error 0.32 ms ±0.04 over 50 s' });
   assert.deepEqual(soundsInWords(soundsReadout(true, waiting, 36, false)), { amplitude: 'amplitude — (needed 15 s of beats)', beatError: 'beat error — (needed 15 s of beats)' });
-  assert.deepEqual(soundsInWords(irregular), { amplitude: 'amplitude 270° ±0.8° over 40 s', beatError: 'beat error — (irregular beat)' });
+  assert.deepEqual(soundsInWords(irregular), { amplitude: 'amplitude 270° ±0.8° every 10 s', beatError: 'beat error — (irregular beat)' });
   assert.deepEqual(soundsInWords(dash), { amplitude: 'amplitude —', beatError: 'beat error —' });
 });
 

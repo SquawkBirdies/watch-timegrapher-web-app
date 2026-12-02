@@ -454,7 +454,7 @@ test('in the pipeline, the marks on the averaged beat come with the amplitude an
   assert.ok(around.length >= 2 && around[0].marks === null && around[around.length - 1].marks !== null, `${around.length} waveform events at the change`);
 });
 
-test('on the screen, that lever is named at the lock by the longer gap after its tick; amplitude and beat error show a dash and why for 15 s, then the watch\'s own beat error within 0.03 ms, and from 20 s its amplitude within 1 degree; the six-position log keeps both', () => {
+test('on the screen, that lever is named at the lock by the longer gap after its tick; amplitude and beat error show a dash and why for 15 s, then the watch\'s own beat error within 0.03 ms and, as the slow filter follows it, its amplitude within 1 degree; the six-position log keeps both', () => {
   const events = leverEvents(4096, true);
   const truth = lever().truth;
   const changeT = CHANGE_AT / 48000;
@@ -478,41 +478,40 @@ test('on the screen, that lever is named at the lock by the longer gap after its
   assert.ok(Math.abs(Math.abs(truth.lockGapMs) - 0.5) < 0.01);
   assert.equal(parityOf(m.episodes[0].beats, truth.lock, tick), truth.lockGapMs > 0 ? 0 : 1, 'the beat followed by the longer gap');
   // The readout: a dash and the reason until the first reading of the sounds, 15 s after the
-  // lock; then the beat error, the amplitude waiting for a second block of beats; then both.
+  // lock; then both, the amplitude from the first 10 s block, as the slow filter takes it,
+  // where until 2 December 2026 it waited for a second block.
   const firstShown = seen.findIndex((x) => x.words.beatError !== '—');
   assert.ok(firstShown > 12 && seen[firstShown].reading.t > lock + FIRST_READING_SECONDS - 0.5 && seen[firstShown].reading.t < lock + FIRST_READING_SECONDS + 1.5);
   for (const x of seen.slice(0, firstShown)) assert.deepEqual(x.words, { amplitude: '—', amplitudeNote: 'needs 15 s of beats', beatError: '—', beatErrorNote: 'needs 15 s of beats' });
   const bothShown = seen.findIndex((x) => x.words.amplitude !== '—');
-  assert.ok(bothShown > firstShown && seen[bothShown].reading.t < lock + 2 * BLOCK_SECONDS + 1.5, `amplitude from ${seen[bothShown].reading.t.toFixed(1)} s`);
-  for (const x of seen.slice(firstShown, bothShown)) assert.deepEqual([x.words.amplitude, x.words.amplitudeNote], ['—', 'needs 20 s of beats']);
-  // In the digits the screen gives, with their scatter and the beats they rest on.
+  assert.equal(bothShown, firstShown, 'the amplitude with the beat error');
+  assert.equal(/** @type {NonNullable<ReadingsEvent['sounds']>} */ (seen[firstShown].reading.sounds).amplitudeWhy, 'one-block', 'where the minute\'s own amplitude still waits for a second block');
+  // In the digits the screen gives, with their uncertainty, and the beats the beat error rests on.
   for (const x of seen.slice(firstShown)) {
     assert.ok(Math.abs(Number(x.words.beatError) - Math.abs(truth.unlockGapMs)) <= 0.03, `beat error ${x.words.beatError} ms, truly ${Math.abs(truth.unlockGapMs).toFixed(3)}`);
     assert.match(x.words.beatErrorNote, /^±0\.0[1-3] over [1-3]\d s$/);
-  }
-  for (const x of seen.slice(bothShown)) {
     assert.ok(Math.abs(Number(x.words.amplitude) - truth.meanAmplitude) <= 1, `amplitude ${x.words.amplitude}, truly ${truth.meanAmplitude.toFixed(1)}`);
-    assert.match(x.words.amplitudeNote, /^±0\.\d° over [2-3]\d s$/);
+    assert.match(x.words.amplitudeNote, /^±[01]\.\d° every 10 s$/);
   }
   // After the run, a lift angle set to 52 degrees leaves a dash for the amplitude made at 50.
   const last = seen[seen.length - 1];
   const changed = soundsReadout(true, last.reading, 52, false);
   assert.deepEqual([changed.amplitude, changed.amplitudeNote, changed.beatError], ['—', 'lift angle changed', last.words.beatError]);
 
-  // The six-position log. Save is ready 20 s after the lock, 5 s after the beat error is read
-  // since 27 November 2026, when the first reading came 10 s after Save was ready, and as the
-  // amplitude is read from its 20 s of beats: if it has not come, the line says so, and a
-  // position saved then keeps the beat error and a dash for the amplitude.
+  // The six-position log. Save is ready 20 s after the lock, 5 s after both are read since 27
+  // November 2026 for the beat error and 2 December for the amplitude: nothing is waited for,
+  // and a position saved then keeps both.
   const firstReady = seen.findIndex((x) => x.ready);
   assert.ok(firstReady > firstShown && seen[firstReady].reading.t < lock + 21);
   const context = { bph: 28800, escapement: /** @type {const} */ ('lever'), source: 'Simulator', now: new Date('2026-11-26T12:00:00Z') };
   const sounds = /** @type {NonNullable<ReadingsEvent['sounds']>} */ (seen[firstReady].reading.sounds);
   const waiting = soundsWaiting(sounds);
-  assert.equal(waiting, firstReady < bothShown ? 'amplitude' : false);
-  assert.equal(positionStep({ target: 'dialUp', saved: null, running: true, tracking: true, covered: 20, needed: 20, ready: true, rateSd: seen[firstReady].reading.rateSd, waiting }), `Ready to save as Dial up.${waiting ? ' The amplitude needs 20 s of beats: wait for it, or save without.' : ''}`);
+  assert.equal(waiting, false);
+  assert.equal(positionStep({ target: 'dialUp', saved: null, running: true, tracking: true, covered: 20, needed: 20, ready: true, rateSd: seen[firstReady].reading.rateSd, waiting }), 'Ready to save as Dial up.');
   const early = takeReading(seen[firstReady].reading, context);
   assert.ok(early && early.beatErrorMs !== null && early.beatErrorGap === null && early.liftAngle === 50);
-  assert.deepEqual([early.amplitude === null, early.amplitudeGap], waiting ? [true, 'one-block'] : [false, null]);
+  assert.deepEqual([early.amplitude === null, early.amplitudeGap], [false, null]);
+  assert.equal(early.amplitude, sounds.track.amplitude, 'the amplitude on the screen');
   // Saved once they are on the screen, the position keeps both as they were shown.
   const late = takeReading(last.reading, context);
   assert.ok(late && late.beatErrorMs !== null && late.beatErrorSd !== null && late.amplitude !== null && late.amplitudeSd !== null);

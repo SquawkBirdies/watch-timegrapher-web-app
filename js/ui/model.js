@@ -440,6 +440,12 @@ export const BEATS_NEEDED_SECONDS = 15;
 export const AMPLITUDE_BEATS_SECONDS = 20;
 
 /**
+ * Seconds of beats in each block that the amplitude is followed by (BLOCK_SECONDS in
+ * js/dsp/amplitude.js, as js/dsp/track.js takes them), held together by a test.
+ */
+export const TRACK_BLOCK_SECONDS = 10;
+
+/**
  * Why a reading taken from the sounds inside the beats shows a dash, in plain language. The
  * words are short: they stand under a number in a narrow column.
  * @param {import('../dsp/soundstage.js').StageWhy|null} why the pipeline's reason
@@ -495,10 +501,12 @@ function formatScatter(sd, digits) {
 
 /**
  * What the readout shows for the amplitude and the beat error, which are both read from the
- * sounds inside the beats.
+ * sounds inside the beats: the amplitude as the slow filter follows it block by block, the beat
+ * error from the minute's reading.
  * @typedef {Object} SoundsReadout
  * @property {string} amplitude whole degrees, or a dash
- * @property {string} amplitudeNote its scatter and the beats it rests on, or why there is a dash
+ * @property {string} amplitudeNote its uncertainty and how often it is followed, or why there is
+ *   a dash
  * @property {string} beatError milliseconds, or a dash
  * @property {string} beatErrorNote as for the amplitude
  */
@@ -517,12 +525,13 @@ export function soundsReadout(tracking, readings, liftAngle, running = true) {
   if (!s) return { amplitude: '—', amplitudeNote: '', beatError: '—', beatErrorNote: '' };
   const span = s.window ? `over ${Math.round(s.window[1] - s.window[0])} s` : '';
   const words = (/** @type {import('../dsp/soundstage.js').StageWhy|null} */ why) => (why === 'waiting' && !running ? `needed ${BEATS_NEEDED_SECONDS} s of beats` : why === 'one-block' && !running ? `needed ${AMPLITUDE_BEATS_SECONDS} s of beats` : whyWords(why));
-  const out = { amplitude: '—', amplitudeNote: words(s.amplitudeWhy), beatError: '—', beatErrorNote: words(s.beatErrorWhy) };
+  const t = s.track;
+  const out = { amplitude: '—', amplitudeNote: words(t.why), beatError: '—', beatErrorNote: words(s.beatErrorWhy) };
   if (s.liftAngle !== liftAngle) {
     out.amplitudeNote = 'lift angle changed';
-  } else if (s.amplitude !== null && s.amplitudeSd !== null) {
-    out.amplitude = s.amplitude.toFixed(0);
-    out.amplitudeNote = `±${formatScatter(s.amplitudeSd, s.amplitudeSd < 9.95 ? 1 : 0)}° ${span}`;
+  } else if (t.amplitude !== null && t.amplitudeSd !== null) {
+    out.amplitude = t.amplitude.toFixed(0);
+    out.amplitudeNote = `±${formatScatter(t.amplitudeSd, t.amplitudeSd < 9.95 ? 1 : 0)}° every ${TRACK_BLOCK_SECONDS} s`;
   }
   if (s.beatErrorMs !== null && s.beatErrorSd !== null) {
     out.beatError = formatMs(s.beatErrorMs);
@@ -533,8 +542,8 @@ export function soundsReadout(tracking, readings, liftAngle, running = true) {
 
 /**
  * The amplitude and the beat error as a phrase each, for text with no column to put a note
- * under, such as the audio diagnostic's reading line and its report: "amplitude 288° ±1.1° over
- * 50 s", or "amplitude — (needs 15 s of beats)".
+ * under, such as the audio diagnostic's reading line and its report: "amplitude 288° ±1.9° every
+ * 10 s", or "amplitude — (needs 15 s of beats)".
  * @param {SoundsReadout} r
  * @returns {{amplitude: string, beatError: string}}
  */

@@ -2,7 +2,10 @@
 // read from the sounds inside the beats while the pipeline keeps up with the audio.
 //
 // js/dsp/sounds.js and js/dsp/amplitude.js do the reading; this file gives them their beats and
-// their time. It keeps the last minute of the envelopes the sounds are read from, as the filter
+// their time. Each reading made also measures the 10 s blocks of beats completed since the last,
+// counted from the first beat of the stretch, and gives them to the slow filter of js/dsp/track.js,
+// whose amplitude is the one shown (milestone 8 step 5): the minute's own amplitude stays in the
+// report for the diagnostics, and its beat error is the one shown. It keeps the last minute of the envelopes the sounds are read from, as the filter
 // bank made them, before Cleanup. When a reading is due it cuts every confident beat's stretch
 // out of them and starts the reading on that copy. A reading with its 200 draws takes from half
 // a second to several seconds of computing, so it is taken a few steps at a time: at each audio
@@ -12,7 +15,8 @@
 // to catch up in.
 
 import { STRETCH_BEFORE_S, soundRowIndices } from './sounds.js';
-import { MIN_BEATS, timedBeats, trendBeats, readBeatsSteps, noReading, heldBack } from './amplitude.js';
+import { MIN_BEATS, BLOCK_SECONDS, timedBeats, trendBeats, readBeatsSteps, noReading, heldBack } from './amplitude.js';
+import { AmplitudeTrack } from './track.js';
 
 /**
  * @typedef {import('./amplitude.js').SoundsReading} SoundsReading
@@ -58,6 +62,11 @@ export const STAGE_SHARE = 0.5;
  * with STAGE_SHARE they then take a third of the time between them.
  */
 export const REST_SHARE = 0.5;
+/**
+ * A filter's block is measured once the reading's last beat lies no more than this before the
+ * block's end, in seconds: the last beat of a block comes up to a beat's period before its end.
+ */
+const BLOCK_END_SLACK_S = 0.2;
 /** How often a stage without enough beats looks again, in seconds. */
 const LOOK_EVERY_SECONDS = 0.25;
 /**
@@ -84,6 +93,8 @@ const GIVE_UP_SECONDS = 5;
  *   in, heard before the lock appeared; true, the default, reads only beats heard since
  * @property {() => number} [clock] the time in milliseconds, for the share; `performance.now`
  *   when absent
+ * @property {boolean} [follow] false measures no blocks for the slow filter, as before step 5,
+ *   and the filter then shows nothing
  * @property {import('./amplitude.js').ReadOptions} [reading] how the sounds are read
  */
 
@@ -116,6 +127,19 @@ const GIVE_UP_SECONDS = 5;
  * @property {[number, number]|null} window the times of the first and the last beat the latest
  *   reading rests on, in seconds from the start of the audio; null before the first reading
  * @property {SoundsDetail|null} detail the latest reading as it was made, shown or not
+ * @property {TrackReport} track the amplitude followed over time, which the screen shows
+ */
+
+/**
+ * The amplitude as the slow filter follows it (js/dsp/track.js), block by block.
+ * @typedef {Object} TrackReport
+ * @property {number|null} amplitude in degrees; null for a dash
+ * @property {number|null} amplitudeSd the filter's own uncertainty, in degrees; null with it
+ * @property {StageWhy|null} why why there is no value: the stage's own reason while the filter
+ *   has none to give, `scatter` while the filter is unsure, `halfway` as for the reading; null
+ *   with a value
+ * @property {number|null} until the end of the newest block the filter took, in seconds from the
+ *   start of the audio; null before the first
  */
 
 /**
@@ -169,7 +193,7 @@ export class SoundStage {
    * @param {StageOptions} [options]
    */
   constructor(bank, delay, liftAngle, options = {}) {
-    const { windowSeconds = STACK_SECONDS, firstSeconds = FIRST_READING_SECONDS, everySeconds = READING_EVERY_SECONDS, share = STAGE_SHARE, rest = REST_SHARE, sinceLock = true, clock = () => performance.now(), reading = {} } = options;
+    const { windowSeconds = STACK_SECONDS, firstSeconds = FIRST_READING_SECONDS, everySeconds = READING_EVERY_SECONDS, share = STAGE_SHARE, rest = REST_SHARE, sinceLock = true, clock = () => performance.now(), reading = {}, follow = true } = options;
     const { reachSeconds = Math.max(STACK_SECONDS, windowSeconds) } = options;
     const { fillingSeconds = Math.min(FILLING_EVERY_SECONDS, everySeconds) } = options;
     const fe = bank.envelopeRate;
@@ -210,7 +234,7 @@ export class SoundStage {
     this.idle = 'waiting';
     /** The stretch started again because the watch changed, and nothing has been read since. */
     this.restarted = false;
-    /** @type {null | {steps: Generator<void, SoundsReading, void>, startedAt: number, every: number, window: [number, number], computeMs: number}} */
+    /** @type {null | {steps: Generator<void, SoundsReading, void>, startedAt: number, every: number, window: [number, number], computeMs: number, blockStarts: number[], bph: number}} */
     this.job = null;
     /** @type {SoundsReading|null} the latest reading */
     this.reading = null;
@@ -227,6 +251,15 @@ export class SoundStage {
     this.computeMs = 0;
     this.finished = 0;
     this.longestStepMs = 0;
+    this.follow = follow;
+    /** The slow filter that follows the amplitude, fed with each reading's blocks. */
+    this.track = new AmplitudeTrack();
+    /** @type {number|null} where the next 10 s block for the filter begins, in seconds; null until the stretch's first reading */
+    this.nextBlock = null;
+    /** @type {number|null} the beat rate the filter's blocks were read at */
+    this.trackBph = null;
+    /** Cleaned samples received by the latest audio block, for the filter's staleness. */
+    this.now = 0;
   }
 
   /**
@@ -258,6 +291,17 @@ export class SoundStage {
     this.idle = 'waiting';
     this.restarted = false;
     this.drop();
+    this.forget();
+  }
+
+  /**
+   * Start the slow filter again, and its blocks from the next reading's first beat: at a new
+   * lock, when the stretch starts again (decided on 1 December 2026), and whenever the reading
+   * is dropped for another lift angle or for averaged timestamps.
+   */
+  forget() {
+    this.track.clear();
+    this.nextBlock = null;
   }
 
   /**
@@ -293,6 +337,7 @@ export class SoundStage {
     this.idle = 'averaged';
     this.nextAt = 0;
     this.drop();
+    this.forget();
   }
 
   /**
@@ -306,6 +351,7 @@ export class SoundStage {
     this.liftAngle = liftAngle;
     this.nextAt = 0;
     this.drop();
+    this.forget();
   }
 
   /** Forget the reading and the one in progress. */
@@ -334,6 +380,7 @@ export class SoundStage {
    * @param {() => StageInput} gather the pipeline's beats, asked for only when a reading starts
    */
   step(now, seconds, gather) {
+    this.now = now;
     if (this.idle === 'averaged') this.idle = this.restarted ? 'changed' : 'waiting';
     if (!this.job && now >= this.nextAt) this.start(now, gather());
     if (this.job) this.work(now, seconds);
@@ -351,9 +398,11 @@ export class SoundStage {
     for (const b of input.beats) if (b.p >= from) types[b.type].push(b);
     const span = Math.min(...types.map((list) => (list.length ? list[list.length - 1].p - list[0].p : 0)));
     if (Math.min(types[0].length, types[1].length) < MIN_BEATS || span < this.first - input.period) {
-      // Too few beats, yet or any more: what was read from more of them is not shown on. A lock
-      // that has lasted long enough to have them is not waiting for them.
+      // Too few beats, yet or any more: what was read from more of them is not shown on, the
+      // filter's value included. A lock that has lasted long enough to have them is not waiting
+      // for them.
       this.drop();
+      this.track.clear();
       this.idle = now - this.since > this.first + Math.round(GIVE_UP_SECONDS * this.fe) ? 'few-beats' : this.restarted ? 'changed' : 'waiting';
       this.nextAt = now + Math.round(LOOK_EVERY_SECONDS * this.fe);
       return;
@@ -383,8 +432,18 @@ export class SoundStage {
     const onTrend = this.readOptions.placementCheck === false ? null : trendBeats(rows, this.fe, series, toPosition);
     // What the pipeline knows of the watch is applied when the reading is reported, as it
     // stands then.
-    const steps = readBeatsSteps(timed.beats, this.fe, timed.gapMs, input.bph, this.liftAngle, { ...this.readOptions, irregular: false, halfway: false, onTrend });
-    this.job = { steps, startedAt: now, every, window, computeMs: 0 };
+    // The filter's blocks: every 10 s from the stretch's first beat, each measured once, by the
+    // first reading whose beats reach past its end. Blocks whose beats have left the stretch
+    // unmeasured are passed over.
+    /** @type {number[]} */
+    const blockStarts = [];
+    if (this.follow) {
+      if (this.nextBlock === null) this.nextBlock = window[0];
+      while (this.nextBlock < window[0] - 1e-6) this.nextBlock += BLOCK_SECONDS;
+      for (let a = this.nextBlock; a + BLOCK_SECONDS <= window[1] + BLOCK_END_SLACK_S; a += BLOCK_SECONDS) blockStarts.push(a);
+    }
+    const steps = readBeatsSteps(timed.beats, this.fe, timed.gapMs, input.bph, this.liftAngle, { ...this.readOptions, irregular: false, halfway: false, onTrend, blockStarts });
+    this.job = { steps, startedAt: now, every, window, computeMs: 0, blockStarts, bph: input.bph };
     this.credit = 0;
     this.workedAt = NaN;
   }
@@ -434,6 +493,14 @@ export class SoundStage {
     this.finished++;
     const took = now - job.startedAt;
     this.nextAt = Math.max(job.startedAt + job.every, now + Math.max(1, Math.round(this.rest * took)));
+    if (done.why === null && done.blocks) {
+      // Every reading made feeds the filter, whether or not its own amplitude is fit to show
+      // (decided on 1 December 2026): the filter's own gate and dash judge each block. A reading
+      // not made leaves its blocks to the next.
+      this.track.feed(done.blocks, this.liftAngle, job.bph);
+      this.trackBph = job.bph;
+      if (job.blockStarts.length) this.nextBlock = job.blockStarts[job.blockStarts.length - 1] + BLOCK_SECONDS;
+    }
     this.publish(done, job.window, job.computeMs / 1e3, took / this.fe);
   }
 
@@ -479,7 +546,7 @@ export class SoundStage {
     const r = this.reading;
     const made = this.made;
     /** @type {SoundsReport} */
-    const out = { liftAngle: this.liftAngle, amplitude: null, amplitudeSd: null, amplitudeWhy: this.idle, beatErrorMs: null, beatOffsetMs: null, beatErrorSd: null, beatErrorWhy: this.idle, liftMs: null, liftSd: null, window: null, detail: null };
+    const out = { liftAngle: this.liftAngle, amplitude: null, amplitudeSd: null, amplitudeWhy: this.idle, beatErrorMs: null, beatOffsetMs: null, beatErrorSd: null, beatErrorWhy: this.idle, liftMs: null, liftSd: null, window: null, detail: null, track: this.trackReport(this.idle, halfway) };
     if (!r || !made) return out;
     out.window = made.window;
     out.detail = {
@@ -500,11 +567,13 @@ export class SoundStage {
     };
     if (r.why !== null) {
       out.amplitudeWhy = out.beatErrorWhy = r.why;
+      out.track = this.trackReport(r.why, halfway);
       return out;
     }
     const held = heldBack(r, irregular, halfway);
     out.amplitudeWhy = held.amplitude;
     out.beatErrorWhy = held.beatError;
+    out.track = this.trackReport(held.amplitude, halfway);
     if (held.amplitude === null && r.scatter) {
       out.amplitude = r.amplitude;
       out.amplitudeSd = r.scatter.amplitude;
@@ -517,6 +586,26 @@ export class SoundStage {
       out.beatErrorSd = r.scatter.unlockGapMs;
     }
     return out;
+  }
+
+  /**
+   * The filter's value as the screen shows it.
+   * @param {StageWhy|null} why why the minute's own amplitude is not shown, which stands for the
+   *   filter's reason while it has no value at all: no reading yet, or none made
+   * @param {boolean} halfway as for `report`: the beat rate in use is half the watch's, so no
+   *   amplitude is right
+   * @returns {TrackReport}
+   */
+  trackReport(why, halfway) {
+    const v = this.trackBph === null ? null : this.track.value(this.toSeconds(this.now), this.liftAngle, this.trackBph);
+    const until = v ? v.until : null;
+    if (halfway) return { amplitude: null, amplitudeSd: null, why: 'halfway', until };
+    if (v && v.amplitude !== null) return { amplitude: v.amplitude, amplitudeSd: v.amplitudeSd, why: null, until };
+    // A filter that has blocks but is unsure, or a reading made whose blocks gave nothing, is too
+    // scattered; otherwise the minute's reason says why nothing has been read, except that the
+    // filter does not wait for a second block.
+    if (v && v.why === 'unsure') return { amplitude: null, amplitudeSd: null, why: 'scatter', until };
+    return { amplitude: null, amplitudeSd: null, why: why === null || why === 'one-block' ? 'scatter' : why, until };
   }
 
   /**

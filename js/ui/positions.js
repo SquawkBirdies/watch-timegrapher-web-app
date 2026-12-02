@@ -146,18 +146,21 @@ export function takeReading(readings, context) {
   // Both come from the sounds inside the beats, with the pipeline's reason when one is not
   // shown. They are kept as they stand: Save does not wait for them, so a position saved before
   // the pipeline has read them keeps dashes.
+  // The amplitude is the one on the screen, as the slow filter follows it (decided on 1 December
+  // 2026); the beat error is the minute's.
   const s = readings.sounds;
+  const t = s ? s.track : null;
   const beatError = s && s.beatErrorMs !== null && s.beatErrorSd !== null;
-  const amplitude = s && s.amplitude !== null && s.amplitudeSd !== null;
+  const amplitude = t && t.amplitude !== null && t.amplitudeSd !== null;
   return {
     rate: readings.rate,
     rateSd: readings.rateSd,
     beatErrorMs: s && beatError ? s.beatErrorMs : null,
     beatErrorSd: s && beatError ? s.beatErrorSd : null,
     beatErrorGap: beatError ? null : (s && s.beatErrorWhy) || 'unmeasured',
-    amplitude: s && amplitude ? s.amplitude : null,
-    amplitudeSd: s && amplitude ? s.amplitudeSd : null,
-    amplitudeGap: amplitude ? null : (s && s.amplitudeWhy) || 'unmeasured',
+    amplitude: t && amplitude ? t.amplitude : null,
+    amplitudeSd: t && amplitude ? t.amplitudeSd : null,
+    amplitudeGap: amplitude ? null : (t && t.why) || 'unmeasured',
     liftAngle: s ? s.liftAngle : null,
     irregular: readings.irregular,
     beats: readings.fits.reduce((sum, f) => sum + (f ? f.count : 0), 0),
@@ -375,15 +378,18 @@ export function describeSummary(s) {
 /**
  * Whether the readings of the sounds are still to come, for the line above Save: true while
  * neither has had the beats it needs since the lock or the restart, `amplitude` while only the
- * amplitude waits for its 20 s.
- * @param {{amplitudeWhy: string|null, beatErrorWhy: string|null}|null} sounds
+ * amplitude waits for its 20 s. The amplitude shown is the slow filter's (`track`), which takes
+ * the first reading's block and so never waits for a second; a report without it is read as
+ * before step 5.
+ * @param {{amplitudeWhy: string|null, beatErrorWhy: string|null, track?: {why: string|null}}|null} sounds
  * @returns {boolean|'amplitude'}
  */
 export function soundsWaiting(sounds) {
   if (!sounds) return false;
+  const amplitudeWhy = sounds.track ? sounds.track.why : sounds.amplitudeWhy;
   const young = (/** @type {string|null} */ why) => why === 'waiting' || why === 'changed';
-  if (young(sounds.amplitudeWhy) || young(sounds.beatErrorWhy)) return true;
-  return sounds.amplitudeWhy === 'one-block' ? 'amplitude' : false;
+  if (young(amplitudeWhy) || young(sounds.beatErrorWhy)) return true;
+  return amplitudeWhy === 'one-block' ? 'amplitude' : false;
 }
 
 /**
