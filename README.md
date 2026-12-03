@@ -359,6 +359,12 @@ The limits so far:
 
 - **The gates limit a reading's scatter, not its error,** as the co-axial shown 0.14 ms off
   says. A stated scatter counts how the beats differ within the reading, and nothing else.
+- **A stated scatter is a floor.** It does not count how the swing wanders from one stretch to the
+  next. The prototype read two five-minute captures of Lawrence's Omega 3861, dial up, 23 and
+  36 hours after winding, which are not published: their single minutes spread over 13° and 11°
+  while each stated ±0.3° to ±1.0°, and their 20 s windows over 19° and 17°. The rate, timed from
+  the beats alone, moved with the amplitude, so the wander is the watch's: mostly a slow swing of
+  about ±10° over minutes (issue 29 of the co-axial investigation).
 - **The beat error can differ between captures of one watch by far more than its stated scatter**
   (issue 42, open). It is timed from where each beat's unlock starts, taken halfway up the sound's
   rise in energy, so it depends on the sound's shape. Lawrence's ETA 2836-2 read 0.23 to 0.27 ms
@@ -384,6 +390,13 @@ The limits so far:
   tenth of the way up. Nothing was changed for it (decided by Lawrence Fan on 1 December): taking
   every start a fifth of the way up ends the drift within a capture but leaves the days apart, and
   about doubles the beat error's scatter on simulated co-axials (median ±0.042 to ±0.079 ms).
+- **A co-axial's beat error from the unlocks moves with its state of wind** (issue 30). The
+  prototype read Lawrence's Omega, dial up, at 0.206 and 0.199 ms fully wound, 0.280 ms 23 hours
+  down and 0.285 ms 36 hours down, in four captures of 23 and 24 November that are not published.
+  Inside the 23-hour capture it went with the swing, 0.25 ms where widest and 0.33 ms where
+  narrowest. Simulated co-axials read the change a slower balance gives within 0.004 ± 0.003 ms
+  per 10°, so this is the watch and not the method. Over the same captures the amplitude read
+  285° and 289°, then 268° and 239°.
 - **The placement check counts the shift it can see, and cannot tell beats that scatter from
   timestamps that do.** It compares two ways of placing the beats, not a reading with the truth: on
   the six faint co-axials above the worst beat error is still 1.8 times its stated scatter off. A
@@ -432,8 +445,13 @@ The limits so far:
   reading describes the beats up to the moment it started. On an iPhone 17 Pro Max on 26 November,
   the Omega demo was read four times in its minute, the last in 1.4 s of computing over 2.9 s, with
   the whole analysis at 16% of real time; this computer takes about 3 s for such a reading, though
-  on the pipeline alone the phone takes 1.1 to 1.45 times as long as this computer. That is one
-  recording and the cost of one reading; the heavier cases have not been timed on a phone.
+  on the pipeline alone the phone takes 1.1 to 1.45 times as long as this computer. That was one
+  recording and the cost of one reading. Live on the same phone since: on 28 November a
+  five-minute run of the Omega ended with a reading that took 2.9 s of computing over 4.3 s, the
+  whole analysis at 30% of real time; on 2 December each reading of the ETA, which lines its
+  sounds up, took about 4 s, spread over twice that
+  ([Following the amplitude over time](#following-the-amplitude-over-time-2-december)). A reading
+  with three sounds lined up, 8 s on this computer, is not known to have been timed on a phone.
 - **The placement check's cost.** In Node a reading of 60 s of beats takes 0.1 to 0.5 s longer with
   it: 1.26 s against 0.93 s for a steady lever and 0.53 s against 0.41 s for the ETA's capture, a
   third more; 4.6 s against 4.3 s for the Omega's capture and 9.1 s against 8.6 s with three sounds
@@ -454,6 +472,15 @@ The limits so far:
 - **Every beat must be timed alone.** When a beat type's timestamps each average several cycles
   there is no reading, as decided on 25 November. That leaves out all three Voice Memos
   recordings, the ETA's because its ticks average two cycles.
+- **A real watch's beat error from the unlocks depends on which frequencies are heard,** since
+  its sounds start at different moments in different bands. The ETA's Safari capture reads
+  0.275 ms at 48 kHz, 0.25 ms converted to 44.1 kHz, where the top band ends at 20.7 kHz, and
+  0.14 ms without that band (the next limit). The bands are added by their energy, as one filter
+  over the whole range would hear them, so that the room's noise does not choose the mixture:
+  weighted by how far each band's beats stand over its own noise, as the prototype first did,
+  noise unlike the capture's own background moved the ETA's beat error by up to 0.18 ms. Whether
+  that mixture agrees with a timing machine's is not known: no maker publishes the band its
+  pickup hears (issue 26).
 - **Audio at 44.1 kHz was tested only on conversions.** The filter bank now keeps its top band
   there, cut to 18 to 20.7 kHz, where it used to drop it, since most of the Omega's unlock lies
   in it. On the Omega's capture converted to 44.1 kHz the stage read nothing before and reads
@@ -468,6 +495,12 @@ The limits so far:
 - **Not checked against a timing machine.** That the first sound is the unlock in both
   co-axial beats is a reading of the patents, and the Omega 3861's 36° lift angle comes from a
   forum post; each degree of it moves the amplitude by about 8°.
+- **One lift angle for two different beats** (issue 6, open). A co-axial's two beats cross
+  different arcs, so one published lift angle is a convention over the two, taken here as their
+  mean: the amplitude comes from the mean of the two beats' times from unlock to lock. On the
+  Omega's Safari capture those are 6.96 and 6.33 ms, and either alone would give about 275° or
+  302° in place of 287.7°. Witschi's scope view shows an amplitude for each beat; how a timing
+  machine's main reading combines the two was not found.
 
 Readings are averaged over 20 s by default, which follows the watch's own changes sooner but
 reads less steadily. The last readings at 20 s were +6.91 s/day for the ETA, +0.45 s/day for the
