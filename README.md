@@ -4,19 +4,18 @@ A mechanical watch timegrapher that runs in a phone's web browser and listens th
 microphone. It measures rate (seconds per day), beat error (milliseconds) and, as an experimental
 reading, amplitude (degrees), and draws a real-time trace.
 
-**Status: milestone 8 of 9, in progress.** The timegrapher listens to the phone's microphone. It can
-also be driven by a simulated watch, a Swiss lever or a co-axial, by two demo recordings or by a
-recording of your own. It
-measures continuously, or saves a reading for each of the six positions a watch is checked in.
-Milestone 8, amplitude and a beat error measured from the unlock, is under way: all six of its
-steps are in the code, the sixth still to be checked on the iPhone. Since the fourth, the screen
-shows both, for Swiss-lever and co-axial
-escapements alike, each with its uncertainty or with a dash and the reason; both first appear 15 s
-or more after the lock, and both start again when the beat error steps, as after an adjustment, at
-a sensitivity set in Settings. Since the fifth, the amplitude is followed over time in 10 s blocks
-by a slow filter, and the beat error still rests on up to a minute of beats. Since the sixth, the
-app tells a co-axial from a Swiss lever by the sounds inside the beats and asks whether to switch
-when they disagree with the setting. Neither reading has been compared with a timing machine.
+**Status: milestone 8 of 9, completed on 2 December 2026.** The timegrapher listens to the phone's
+microphone. It can also be driven by a simulated watch, a Swiss lever or a co-axial, by two demo
+recordings or by a recording of your own. It measures continuously, or saves a reading for each of
+the six positions a watch is checked in. Milestone 8, amplitude and a beat error measured from the
+unlock, is completed: its six steps are in the code, and on 2 December its check passed on
+Lawrence's iPhone. Since the fourth, the screen shows both, for Swiss-lever and co-axial escapements
+alike, each with its uncertainty or with a dash and the reason; both first appear 15 s or more after
+the lock, and both start again when the beat error steps, as after an adjustment, at a sensitivity
+set in Settings. Since the fifth, the amplitude is followed over time in 10 s blocks by a slow
+filter, and the beat error still rests on up to a minute of beats. Since the sixth, the app tells a
+co-axial from a Swiss lever by the sounds inside the beats and asks whether to switch when they
+disagree with the setting. Neither reading has been compared with a timing machine.
 
 Tested in Safari on an iPhone 17 Pro Max with iOS 27.2 (the audio diagnostic in milestone 4, the
 timegrapher replaying its three demo recordings of the time, all made with Voice Memos, in milestone
@@ -25,8 +24,9 @@ setting in milestone 7, and the two demos of today with the cost of reading the 
 milestone 8), and in Chrome on a computer at phone size, where the microphone was also tested with a
 recording played in as a simulated microphone. The screen of milestone 8's fourth step, which shows
 the amplitude and the beat error from the unlock, was checked on the iPhone on 27 November with the
-Omega demo, the simulator, the audio diagnostic and the Omega live, and that of its fifth step on
-2 December with the simulator, both demos, and the Omega and the ETA live.
+Omega demo, the simulator, the audio diagnostic and the Omega live, that of its fifth step on
+2 December with the simulator, both demos, and the Omega and the ETA live, and its sixth, telling
+the escapement, the same day with both demos and the Omega live.
 
 Site: <https://squawkbirdies.github.io/watch-timegrapher-web-app/>
 
@@ -1322,13 +1322,16 @@ as its loudest sound between its unlock and its lock. A Swiss lever's one pallet
 beats alike, so their times from impulse to lock are nearly equal; a co-axial's two beats are
 impulsed by different parts at different places in the lift, so one is much longer. The longer over
 the shorter calls a co-axial at 1.4 or more and a Swiss lever at 1.2 or less, and nothing between
-(`impulseRatio` and `escapementOf` in `js/dsp/amplitude.js`). A call is made only from a reading
-whose beat error from the unlocks may be shown, on a watch the app does not find irregular (decided
-on 21 November): a reading whose unlock was lost can put the impulse where the unlock is looked for
-and look like a co-axial. A reading refused because its time from unlock to lock is not believable
-at the lift angle set is read again at the other kind's, 36° for a co-axial and 52° for a Swiss
-lever, only to be judged: it is never shown and does not feed the amplitude filter. Without it the
-Omega set as a Swiss lever at 52° could never be told, every reading of it being refused.
+(`impulseRatio` and `escapementOf` in `js/dsp/amplitude.js`). No co-axial is called when one beat's
+time from unlock to lock is more than 20% longer than the other's, a guard decided the same evening:
+a lever that lifts much further in one beat has its impulse that much further from its lock there. A
+call is made only from a reading whose beat error from the unlocks may be shown, on a watch the app
+does not find irregular (decided on 21 November): a reading whose unlock was lost can put the
+impulse where the unlock is looked for and look like a co-axial. A reading refused because its time
+from unlock to lock is not believable at the lift angle set is read again at the other kind's, 36°
+for a co-axial and 52° for a Swiss lever, only to be judged: it is never shown and does not feed the
+amplitude filter. Without it the Omega set as a Swiss lever at 52° could never be told, every
+reading of it being refused.
 
 When two calls in a row agree, and differ from the escapement set, a prompt comes under the
 readings: "These beats sound like a co-axial escapement, and Swiss lever is set. Switch to co-axial
@@ -1392,17 +1395,28 @@ Limits:
 - **It needs shown readings.** On the Omega the first call comes 23 to 39 s into the recording, and
   in a noisy room none. In Chrome on a computer a minute of the Omega brought the prompt only where
   it ended; the iPhone computes a reading about twice as fast.
-- **A lever made unequal enough looks like a co-axial.** A simulated lever whose impulse comes a
-  fixed 2.4 ms after its unlock, with one beat lifting 25 to 28% further than the other, reads
-  1.36 to 1.46: 27% unequal at 290°, 1.44, with its beat error shown, which would be called a
-  co-axial. At 30% its readings are refused. Lawrence's ETA, its beats up to 19% unequal, read
-  1.00 to 1.10, so a real lever's impulse need not keep a fixed time after its unlock.
+- **A lever made unequal enough would look like a co-axial without the guard.** A simulated lever
+  whose impulse comes a fixed 2.4 ms after its unlock, with one beat lifting 25 to 28% further than
+  the other, reads 1.36 to 1.46; streamed at its own setting, five of eighteen such levers, 25%
+  unequal at 290° and 27 and 28% at 260° and 290°, were called a co-axial in every reading and
+  brought the prompt 28.6 s in. With the 20% guard none does. The Omega's 176 co-axial calls have
+  lifts 4.3 to 12.3% apart and the simulated co-axials' up to 17.5%, so none is lost; a co-axial of
+  another calibre whose lifts lie more than 20% apart would never be told. Lawrence's ETA, its beats
+  up to 19% unequal, read 1.00 to 1.10, so a real lever's impulse need not keep a fixed time after
+  its unlock.
 - **Co-axials whose sounds keep their times after the unlock** read 1.33 at 200° and say nothing.
   The Omega's impulses move with its lift: it read 1.74 to 1.93 at 233 to 245°.
 - **Switch to a Swiss lever sets 52°,** the app's default, also on the ETA demo, whose own is 50°.
   After a run has stopped, Switch changes the lift angle the readings were made with, and the
   amplitude shows a dash with "lift angle changed".
-- **Not yet checked on the iPhone.**
+
+On Lawrence's iPhone on 2 December, before the guard: the ETA demo set to co-axial brought the
+prompt to switch to Swiss lever as it ended; the Omega demo set to Swiss lever at 52°, its readings
+refused for their lift time, brought the prompt to switch to co-axial before it ended, and after
+Switch ended on 287° ±2.2° and 0.32 ms; Keep took the prompt away for the rest of a run; and the
+Omega live, set to Swiss lever at 52°, brought the prompt about 42 s in, Switch set co-axial at 36°,
+and in the minute after it no prompt came, the watch reading 290° ±1.0° and 0.30 ms ±0.02 over
+60 s with six co-axial calls in a row at 1.70.
 
 ## Live microphone
 

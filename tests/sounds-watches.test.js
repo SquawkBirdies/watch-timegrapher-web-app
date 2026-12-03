@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { synthesizeBalanceWatch, coaxialWatch, leverWatch } from './helpers/balance.js';
 import { analyze } from '../js/dsp/offline.js';
 import { tickByLift } from '../js/dsp/names.js';
-import { escapementOf } from '../js/dsp/amplitude.js';
+import { escapementOf, MAX_COAXIAL_LIFT_SPREAD } from '../js/dsp/amplitude.js';
 
 /**
  * @typedef {import('./helpers/balance.js').BalanceWatchOptions} BalanceWatchOptions
@@ -553,9 +553,9 @@ function impulsedApart(tickMs, tockMs) {
   return () => leverWatch({ sounds: [at(tickMs), at(tockMs)], seconds: 60 });
 }
 
-test('every one of the 46 simulated watches whose beat error is shown is told right or not at all: 25 co-axials at 1.44 to 1.81, two at 200 degrees between the lines, the four levers at 1.00', () => {
+test('every one of the 46 simulated watches whose beat error is shown is told right or not at all: 25 co-axials at 1.44 to 1.81, their lifts 7 to 11% apart, two at 200 degrees between the lines, the four levers at 1.00', () => {
   /** @param {Simulated} run */
-  const call = (run) => (run.sounds.impulseRatio === null ? null : escapementOf(run.sounds.impulseRatio));
+  const call = (run) => (run.sounds.impulseRatio === null || !run.sounds.pair ? null : escapementOf(run.sounds.impulseRatio, run.sounds.pair.liftMs));
   const shown = fortySix().filter((run) => run.sounds.showBeatError && !run.irregular);
   const coaxials = shown.filter((run) => run.watch.liftAngle === 36);
   const levers = shown.filter((run) => run.watch.liftAngle === 50);
@@ -570,6 +570,16 @@ test('every one of the 46 simulated watches whose beat error is shown is told ri
   assert.deepEqual(between, ['co-axial amplitude 200', 'co-axial amplitude 200']);
   const called = coaxials.filter((run) => call(run) === 'coaxial').map((run) => /** @type {number} */ (run.sounds.impulseRatio));
   assert.ok(called.length === 25 && Math.min(...called) > 1.43 && Math.max(...called) < 1.82, `${called.length} called, ${Math.min(...called).toFixed(3)} to ${Math.max(...called).toFixed(3)}`);
+  // Their lifts lie 7.1 to 10.6% apart, well inside the guard's 20%; the co-axials' readings not
+  // shown reach 17.5%.
+  const spread = (/** @type {Simulated} */ run) => {
+    const l = /** @type {NonNullable<typeof run.sounds.pair>} */ (run.sounds.pair).liftMs;
+    return Math.max(l[0], l[1]) / Math.min(l[0], l[1]) - 1;
+  };
+  const spreads = coaxials.filter((run) => call(run) === 'coaxial').map(spread);
+  assert.ok(Math.min(...spreads) > 0.07 && Math.max(...spreads) < 0.11, `${Math.min(...spreads).toFixed(3)} to ${Math.max(...spreads).toFixed(3)}`);
+  const all = fortySix().filter((run) => run.watch.liftAngle === 36 && run.sounds.pair).map(spread);
+  assert.ok(Math.max(...all) < 0.18, `every co-axial's lifts within ${Math.max(...all).toFixed(3)}`);
 });
 
 test('levers built unequal on purpose say nothing: impulsed 1.5 ms apart, lifting 54 and 46 degrees, or 25% unequal at 260 degrees; a lever found irregular makes no call though its ratio is 1.00', () => {
@@ -581,20 +591,22 @@ test('levers built unequal on purpose say nothing: impulsed 1.5 ms apart, liftin
   ];
   for (const [name, make, lo, hi] of odd) {
     const s = lever(name, make).sounds;
-    assert.ok(s.showBeatError && s.impulseRatio !== null && s.impulseRatio > lo && s.impulseRatio < hi && escapementOf(s.impulseRatio) === null, `${name}: ${s.impulseRatio}`);
+    assert.ok(s.showBeatError && s.impulseRatio !== null && s.pair && s.impulseRatio > lo && s.impulseRatio < hi && escapementOf(s.impulseRatio, s.pair.liftMs) === null, `${name}: ${s.impulseRatio}`);
   }
   const jittered = lever('lever with 0.5 ms of beat jitter', () => leverWatch({ restOffsetDeg: 1.7, beatJitterMs: 0.5, seed: 72 }));
   assert.ok(jittered.irregular && !jittered.sounds.showBeatError && jittered.sounds.impulseRatio !== null && jittered.sounds.impulseRatio < 1.01);
 });
 
-test('the cost: a simulated lever 27% unequal at 290 degrees, its impulse a fixed 2.4 ms after its unlock, reads 1.44 with its beat error shown, and would be called a co-axial; Lawrence\'s ETA, its beats up to 19% unequal, read 1.00 to 1.10', () => {
+test('a simulated lever 27% unequal at 290 degrees, its impulse a fixed 2.4 ms after its unlock, reads 1.44 with its beat error shown, above the co-axial line, and the guard on its lifts keeps it from being called a co-axial', () => {
   // Its impulse lies the same time after the unlock in both beats, so the beat that lifts
   // further has the longer time from impulse to lock. Between 25 and 28% unequal such levers
   // read 1.36 to 1.46, above 1.4 at the higher amplitudes; at 30% and 35% the reading is
-  // refused. A real lever's impulse need not keep a fixed time after its unlock: the ETA's
-  // readings with its beats 17 to 19% unequal, on 30 November, read 1.00 to 1.10.
+  // refused. Until the guard, decided on 2 December 2026, this one was called a co-axial. A
+  // real lever's impulse need not keep a fixed time after its unlock: Lawrence's ETA, its beats
+  // 17 to 19% unequal on 30 November, read 1.00 to 1.10.
   const s = lever('lever 27% unequal at 290 degrees', () => leverWatch({ amplitude: 290, seed: 2, seconds: 60, ...unequalLift(1.27) })).sounds;
-  assert.ok(s.showBeatError && s.liftMs && s.impulseRatio !== null, `${s.why}`);
+  assert.ok(s.showBeatError && s.liftMs && s.pair && s.impulseRatio !== null, `${s.why}`);
   assert.ok(Math.abs(s.liftMs[0] / s.liftMs[1] - 1.27) < 0.02 && Math.abs(s.impulseRatio - 1.44) < 0.02, `lifts ${s.liftMs}, ratio ${s.impulseRatio}`);
-  assert.equal(escapementOf(s.impulseRatio), 'coaxial');
+  assert.ok(s.pair.liftMs[0] / s.pair.liftMs[1] - 1 > MAX_COAXIAL_LIFT_SPREAD);
+  assert.equal(escapementOf(s.impulseRatio, s.pair.liftMs), null);
 });
