@@ -18,7 +18,11 @@
 //    confident timestamps after the lock, those of one type lie off the line through the lock's
 //    own beats by at least `SETTLE_MS` and `SETTLE_Z` standard errors.
 //
-// After either, the rate waits for `RESTART_HOLD_SECONDS` of beats, as a new lock does.
+// After either, the rate waits for `RESTART_HOLD_SECONDS` of beats, as a new lock does. A jump
+// also starts again the stretch that stage 10 reads the sounds inside the beats from
+// (js/dsp/soundstage.js): each sound is read at its place from the beat's timestamp, and beats
+// timed on two different sounds do not average into one. A new lock needs nothing more there,
+// since its stage reads only beats heard after the lock was confirmed.
 //
 // The limits were set on Lawrence's recordings and captures and on simulated watches, on
 // 1 December 2026 (the investigation's issue 40). The jump search finds 2.3 to 3.0 ms on that
@@ -27,7 +31,7 @@
 // the standard errors, the check after a new lock restarted on the Omega's faint Voice Memos
 // recording, whose timestamps scatter by about 1 ms.
 
-import { median, robustSd } from './mathutil.js';
+import { median, medianInPlace } from './mathutil.js';
 
 /** Smallest jump that starts the stretch again, in milliseconds. */
 export const JUMP_MS = 2;
@@ -57,11 +61,75 @@ const ITERATIONS = 4;
 const MIN_KEPT = 4;
 
 /**
+ * A straight line through the points `from` to `to`, each weighted by the square of its weight:
+ * its value at `x = at`, its slope, and the variance of that value in units of the points' own.
+ * The values are taken from `base`, so that timestamps counted from the start of a long session
+ * do not cost the fit its last digits.
+ * @param {ArrayLike<number>} x
+ * @param {ArrayLike<number>} y
+ * @param {Float64Array} w
+ * @param {number} from first point
+ * @param {number} to one past the last point
+ * @param {number} at
+ * @param {number} base
+ * @returns {{value: number, slope: number, variance: number}|null} `value` above `base`; null
+ *   when the weights leave the line undetermined: no two points with weight at different `x`
+ */
+function weightedLine(x, y, w, from, to, at, base) {
+  let s0 = 0;
+  let s1 = 0;
+  let s2 = 0;
+  let sy = 0;
+  let sxy = 0;
+  for (let i = from; i < to; i++) {
+    const wi = w[i] * w[i];
+    const u = x[i] - at;
+    s0 += wi;
+    s1 += wi * u;
+    s2 += wi * u * u;
+    const v = y[i] - base;
+    sy += wi * v;
+    sxy += wi * u * v;
+  }
+  const det = s0 * s2 - s1 * s1;
+  if (!(det > 1e-12 * s0 * s2)) return null;
+  return { value: (s2 * sy - s1 * sxy) / det, slope: (s0 * sxy - s1 * sy) / det, variance: s2 / det };
+}
+
+/**
+ * 1.4826 times the median distance of the values from their median, as `robustSd` gives it,
+ * without making new arrays: the jump search asks for it at every split and iteration.
+ * @param {Float64Array} values
+ * @param {Float64Array} scratch as long as `values`
+ * @returns {number}
+ */
+function scatterOf(values, scratch) {
+  const n = values.length;
+  scratch.set(values);
+  const m = medianInPlace(scratch, n);
+  for (let i = 0; i < n; i++) scratch[i] = Math.abs(values[i] - m);
+  return 1.4826 * medianInPlace(scratch, n);
+}
+
+/**
  * The likeliest place where a line of timestamps jumps: at every split leaving `minEach` points
  * on each side, a line whose slope may change at the split and which may jump there is fitted,
  * with Tukey's biweight against stray timestamps, and the split whose jump is the most
  * significant is returned. A split where the weighting keeps fewer than `MIN_KEPT` timestamps on
  * either side is not judged.
+ *
+ * A line that may change its slope and jump at the split is two lines, one through the points
+ * on each side, and the jump is how far apart they are at the split. Until 2 December 2026 the
+ * two were solved as one set of four equations, with new arrays for every point: on a computer
+ * the search took 19 ms for the 240 timestamps that a beat type has in 60 s at 28,800 vph, once
+ * a second for each type. Fitted as two lines it gives the same jump in 7 ms. It still grows
+ * with the square of the number of timestamps.
+ *
+ * Where the reweighting leaves one side resting on a single timestamp, that side has no line,
+ * and the split is not judged. The four equations had no solution there either, but their
+ * elimination did not notice and went on from numbers without meaning. Of 3,000 made-up
+ * stretches of 60 timestamps with one in ten 3 ms out and no jump, it gave 12 a significance
+ * over a million, with jumps of up to 16,859 ms, and found a jump in 19; as two lines, in 9.
  * @param {ArrayLike<number>} x beat numbers, in order
  * @param {ArrayLike<number>} y timestamps
  * @param {number} [minEach]
@@ -72,45 +140,30 @@ const MIN_KEPT = 4;
 export function lineJump(x, y, minEach = JUMP_MIN) {
   const n = x.length;
   if (n < 2 * minEach) return null;
-  let x0 = 0;
-  for (let i = 0; i < n; i++) x0 += x[i];
-  x0 /= n;
-  const w = new Float64Array(n).fill(1);
+  const w = new Float64Array(n);
   const r = new Float64Array(n);
+  const scratch = new Float64Array(n);
   /** @type {{at: number, jump: number, z: number}|null} */
   let best = null;
   for (let s = minEach; s <= n - minEach; s++) {
     w.fill(1);
-    const xs = (x[s - 1] + x[s]) / 2 - x0;
+    const xs = (x[s - 1] + x[s]) / 2;
+    const base = y[s - 1];
     let jump = 0;
     let z = 0;
     for (let it = 0; it < ITERATIONS; it++) {
-      // Normal equations for the columns 1, x, the change of slope and the jump.
-      const m = [0, 1, 2, 3].map(() => new Float64Array(5));
-      for (let i = 0; i < n; i++) {
-        const wi = w[i] * w[i];
-        const xi = x[i] - x0;
-        const after = i >= s ? 1 : 0;
-        const f = [1, xi, after * (xi - xs), after];
-        for (let p = 0; p < 4; p++) {
-          for (let q = 0; q < 4; q++) m[p][q] += wi * f[p] * f[q];
-          m[p][4] += wi * f[p] * y[i];
-        }
-      }
-      const fit = solve4(m);
-      if (!fit) break;
-      for (let i = 0; i < n; i++) {
-        const xi = x[i] - x0;
-        const after = i >= s ? 1 : 0;
-        r[i] = y[i] - (fit.c[0] + fit.c[1] * xi + fit.c[2] * after * (xi - xs) + fit.c[3] * after);
-      }
-      const sd = robustSd(r) + 1e-12;
+      const before = weightedLine(x, y, w, 0, s, xs, base);
+      const after = weightedLine(x, y, w, s, n, xs, base);
+      if (!before || !after) break;
+      for (let i = 0; i < s; i++) r[i] = y[i] - base - (before.value + before.slope * (x[i] - xs));
+      for (let i = s; i < n; i++) r[i] = y[i] - base - (after.value + after.slope * (x[i] - xs));
+      const sd = scatterOf(r, scratch) + 1e-12;
       for (let i = 0; i < n; i++) {
         const u = r[i] / (4.685 * sd);
         w[i] = Math.abs(u) < 1 ? (1 - u * u) * (1 - u * u) : 0;
       }
-      jump = fit.c[3];
-      z = Math.abs(jump) / (sd * Math.sqrt(Math.max(fit.jumpVar, 1e-300)));
+      jump = after.value - before.value;
+      z = Math.abs(jump) / (sd * Math.sqrt(Math.max(before.variance + after.variance, 1e-300)));
     }
     let keptBefore = 0;
     let keptAfter = 0;
@@ -138,31 +191,4 @@ export function lineDisagreement(line, ns, ps, limit) {
   const sd = Math.sqrt(line.varAt(middle) + (line.sd * line.sd) / ns.length) + 1e-12;
   const z = Math.abs(offset) / sd;
   return { offset, z, disagrees: Math.abs(offset) >= limit && z >= SETTLE_Z };
-}
-
-/**
- * Solve four normal equations given as rows [a0, a1, a2, a3, b], by Gauss-Jordan elimination
- * with partial pivoting, and give the variance factor of the last unknown: element (3, 3) of the
- * inverse of the matrix.
- * @param {Float64Array[]} m four rows, changed in place
- * @returns {{c: number[], jumpVar: number}|null} null when the equations are singular
- */
-function solve4(m) {
-  // The inverse's last column, solved alongside, gives its element (3, 3).
-  const e = [0, 0, 0, 1];
-  const a = m.map((row, i) => [row[0], row[1], row[2], row[3], row[4], e[i]]);
-  for (let c = 0; c < 4; c++) {
-    let pivot = c;
-    for (let k = c + 1; k < 4; k++) if (Math.abs(a[k][c]) > Math.abs(a[pivot][c])) pivot = k;
-    if (!(Math.abs(a[pivot][c]) > 1e-300)) return null;
-    [a[c], a[pivot]] = [a[pivot], a[c]];
-    const v = a[c][c];
-    for (let k = 0; k < 6; k++) a[c][k] /= v;
-    for (let k = 0; k < 4; k++) {
-      if (k === c) continue;
-      const f = a[k][c];
-      if (f !== 0) for (let q = 0; q < 6; q++) a[k][q] -= f * a[c][q];
-    }
-  }
-  return { c: a.map((row) => row[4]), jumpVar: a[3][5] };
 }

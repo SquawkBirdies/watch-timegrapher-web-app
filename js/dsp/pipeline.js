@@ -322,6 +322,11 @@ const FOLD_BEND_MS = 1;
  */
 const FOLD_STEP_SECONDS = 4;
 
+/**
+ * The real-time pipeline for one stream of audio: `push` takes the audio as it comes and returns
+ * what happened while it was processed, and `finish` reports what is left when the audio ends.
+ * The top of this file describes how it works.
+ */
 export class Pipeline {
   /**
    * @param {number} sampleRate audio sample rate in hertz
@@ -368,6 +373,13 @@ export class Pipeline {
     /** Incoming audio is regrouped into fixed blocks, so results do not depend on chunk sizes. */
     this.block = Array.from({ length: channelCount }, () => new Float32Array(this.options.blockSize));
     this.blockFill = 0;
+    /**
+     * Samples that were NaN or infinite and were taken as silence. The band filters carry their
+     * memory from sample to sample, so a single such sample left every envelope without a number
+     * for the rest of the session: until 2 December 2026 a simulated watch with one at 2.5 s was
+     * never locked on at all.
+     */
+    this.badSamples = 0;
 
     /** History of cleaned envelope rows. Element 0 of each row is cleaned sample `base`. */
     this.historyLength = Math.round(this.options.historySeconds * fe);
@@ -440,7 +452,7 @@ export class Pipeline {
     /**
      * For each beat type, tick and tock: how closely the sounds of its latest trusted timestamps
      * matched the averaged beat. Kept across repeat analyses, whose new averaged beat is made of
-     * the same watch's beats, and cleared when the lock is lost.
+     * the same watch's beats, and cleared when the lock is lost or is not confirmed.
      * @type {[number[], number[]]}
      */
     this.shapes = [[], []];
@@ -545,7 +557,16 @@ export class Pipeline {
       for (let c = 0; c < this.channelCount; c++) {
         const src = channels[c];
         const dst = this.block[c];
-        for (let k = 0; k < take; k++) dst[this.blockFill + k] = src[i + k];
+        for (let k = 0; k < take; k++) {
+          const v = src[i + k];
+          // `v - v` is zero for every number except NaN and the infinities.
+          if (v - v === 0) {
+            dst[this.blockFill + k] = v;
+          } else {
+            dst[this.blockFill + k] = 0;
+            this.badSamples++;
+          }
+        }
       }
       this.blockFill += take;
       i += take;
@@ -733,7 +754,6 @@ export class Pipeline {
     }
   }
 
-  /** Tracking: repeat the analysis on the sliding window to refresh template and thresholds. */
   /**
    * Whether the recent timestamps suggest the watch has started or stopped running irregularly
    * since the last analysis. A regular lock needs both beat types to scatter by more than the
@@ -796,6 +816,10 @@ export class Pipeline {
     }
   }
 
+  /**
+   * Tracking: repeat the analysis on the sliding window to refresh the template, the averaging
+   * and the thresholds. A repeat analysis that finds no beat drops the lock.
+   */
   refresh() {
     const lock = this.lock;
     const tracker = this.tracker;
@@ -1363,6 +1387,9 @@ export class Pipeline {
       this.lock = null;
       this.tracker = null;
       this.dots = [];
+      // What its beats sounded like goes with it. Until 2 December 2026 those matches stayed,
+      // and the next lock's first beats were judged by the sounds of a lock that did not hold.
+      this.shapes = [[], []];
     }
   }
 
@@ -1469,7 +1496,9 @@ export class Pipeline {
   /**
    * Where the rate's stretch of beats starts: at `from`, or later where it last started again.
    * It starts again where the timestamps of every timed beat type jump, and at a new lock whose
-   * first timestamps disagree with the lines through its own beats (js/dsp/jumps.js).
+   * first timestamps disagree with the lines through its own beats (js/dsp/jumps.js). A jump
+   * starts stage 10's stretch again as well; a new lock's stage reads only beats heard since the
+   * lock was confirmed, which come after the ones that disagreed.
    * @param {number} from where it would start otherwise, absolute position
    * @returns {number}
    */
@@ -1493,6 +1522,18 @@ export class Pipeline {
       this.rateFrom = jump;
       this.jumpsFound++;
       start = jump;
+      // Stage 10 reads each sound at its place from the beat's timestamp, so beats timed on
+      // either side of a jump do not average into one beat. Until 2 December 2026 its stretch
+      // ran on through the jump: with the timestamps of the Omega's Safari recording moved by
+      // 2.5 ms from 35 s on, every reading in the 24 s left of it was held back, with up to 315
+      // degrees underneath against the watch's 289. It starts again at the jump instead, as it
+      // does when the watch changes.
+      if (this.sounds) {
+        this.sounds.restart(Math.round(jump));
+        if (this.steps) this.steps.clear();
+        // The marks on the averaged beat go with the reading that was dropped.
+        this.events.push(this.waveform());
+      }
     }
     return start;
   }
@@ -1569,6 +1610,7 @@ export class Pipeline {
     return tickByGap(r.beatOffsetMs, r.beatErrorDetail.offsetSdMs);
   }
 
+  /** Report the readings as they stand, when there are any to report. */
   emitReadings() {
     const r = this.readings();
     if (r) this.events.push(r);

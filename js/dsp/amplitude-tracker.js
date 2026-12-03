@@ -63,6 +63,10 @@ export const STALE_SECONDS = 20;
  *   of the audio
  */
 
+/**
+ * The slow filter that follows the time from unlock to lock from one 10 s block to the next,
+ * and gives the amplitude that goes with it. The top of this file gives its model.
+ */
 export class AmplitudeTracker {
   constructor() {
     /** @type {number|null} the time from unlock to lock, in milliseconds */

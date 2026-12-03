@@ -6,6 +6,7 @@ import { Cascade, bandpassSections } from '../js/dsp/biquad.js';
 import { FilterBank, DEFAULT_BANDS, fittedBands } from '../js/dsp/filterbank.js';
 import { Cleanup } from '../js/dsp/cleanup.js';
 import { chooseCandidate, acquire, acquireFast } from '../js/dsp/acquire.js';
+import { buildTemplate } from '../js/dsp/template.js';
 import { synthesizeWatch } from '../js/audio/simulator.js';
 import { seededRandom, gaussianFrom } from '../js/audio/simulator.js';
 
@@ -120,6 +121,20 @@ test('clean-up removes mains-locked pulses and keeps an isolated one', () => {
   for (let i = 1000; i < a.length - 1000; i++) maxMains = Math.max(maxMains, Math.abs(a[i]));
   assert.ok(maxMains < 1e-3, `mains residue ${maxMains}`);
   assert.ok(Math.abs(bOut[18000 - b.delay] - 20) < 1e-3);
+});
+
+test('audio shorter than two periods folds into an empty template, and a whole cycle into itself', () => {
+  // Until 2 December 2026 less than one period asked for an array of negative length, which is
+  // an error, and less than two gave a template that was not a number anywhere.
+  const ramp = (/** @type {number} */ length) => [Float32Array.from({ length }, (_, i) => i % 400)];
+  for (const length of [300, 700]) {
+    const [t] = buildTemplate(ramp(length), 400);
+    assert.equal(t.length, 400);
+    assert.ok(t.every((v) => v === 0), `${length} samples at a period of 400`);
+  }
+  // From two periods on there is a cycle to fold: the last period is always left out.
+  const [whole] = buildTemplate(ramp(900), 400);
+  assert.deepEqual(Array.from(whole.subarray(0, 5)), [0, 1, 2, 3, 4]);
 });
 
 test('an evenly spaced watch is not mistaken for one at twice its rate', () => {

@@ -143,7 +143,7 @@ escapement ([Telling the escapement](#telling-the-escapement-2-december)).
 
 | Recording, first channel, whole | Beat error from the unlocks | Amplitude | Unlock to lock, tick and tock | May be shown |
 | --- | --- | --- | --- | --- |
-| Omega 3861, Safari capture, at 36° | 0.343 ± 0.045 ms | 287.7 ± 1.2° | 6.96 ± 0.03 and 6.33 ± 0.04 ms | both; lined up again on its two locks |
+| Omega 3861, Safari capture, at 36° | 0.349 ± 0.046 ms | 287.7 ± 1.2° | 6.96 ± 0.03 and 6.33 ± 0.04 ms | both; lined up again on its two locks |
 | ETA 2836-2, Safari capture, at 50° | 0.275 ± 0.028 ms | 265.9 ± 0.6° | 7.49 ± 0.01 and 7.50 ± 0.03 ms | both; nothing moved |
 | The three Voice Memos recordings | none | none | timestamps that each average several cycles | |
 | No watch, Safari capture | none | none | no beats timed | |
@@ -167,6 +167,24 @@ How a reading is made and judged:
   is still refused. A co-axial's two beats differ by 8 to 10%. Until 28 November each beat was held
   to the range on its own, and a co-axial above about 317° or below about 156° showed neither
   reading (issue 39 of the co-axial investigation, pull request 65).
+- **The gap between the timestamps.** The beat error is the gap between the two beat types'
+  timestamps, with the difference between where the two unlocks lie from their timestamps. The
+  gap is read from two lines of one slope against beat number, one through each type's
+  timestamps, as the median distance of the tocks from that slope less the ticks'. Until
+  2 December one line was fitted through both types together, as the prototype does. The gap
+  tilts such a line whenever the two types are not spread alike over the stretch, as when one is
+  timed confidently in only part of it, and then reads short. With made-up timestamps 2.5 ms
+  apart, as a co-axial's are, it read 2.49 ms with both types over 60 s, and 2.36, 2.04 and
+  1.83 ms with one type in only the last 45, 30 and 15 s; a gap of 0.5 ms read 0.42 with one type
+  in the last 30 s. Neither the draws nor the placement check could see that, since they lean
+  the same way. On the recordings, whose two types are spread alike, the beat error moved by
+  0.009 ms at most, on the Omega's Safari capture, whose whole reading went from 0.343 ± 0.045 to
+  0.349 ± 0.046 ms. Of six captures of Lawrence's that are not published, five moved by up to
+  0.017 ms. The sixth, the Mitoma's five minutes, moved by up to 0.054 ms in about 2.5 ms: its
+  beat error had been shown for 19 s of them, in two readings that stated ±0.095 and ±0.094 ms,
+  and both now state ±0.1003, a hair over the 0.1 ms gate, and are held back. No amplitude, rate
+  or timestamp moved. How often a real watch's two beat types are covered unevenly was not
+  measured.
 - **Its scatter.** The beats of each type are drawn again with their timestamps, 200 times, and
   the whole procedure is repeated on each draw. The standard deviation over the draws is the ±
   above. The draws are seeded, so a recording always gives the same reading.
@@ -187,8 +205,8 @@ How a reading is made and judged:
   0.1 ms gate, and the amplitude's to its scatter before the 5° gate (the amplitude since 26
   November). When the second reading finds no sounds neither can be checked and both are held back.
   The readings themselves are not changed: the trend is no place for the beats of a watch whose
-  beats really scatter. On the Omega's capture the second reading is 0.357 ms and 288.1°, and the
-  scatters go from 0.043 to 0.045 ms and from 1.15 to 1.24°; on the ETA's, 0.270 ms and 265.7°,
+  beats really scatter. On the Omega's capture the second reading is 0.363 ms and 288.1°, and the
+  scatters go from 0.043 to 0.046 ms and from 1.15 to 1.24°; on the ETA's, 0.270 ms and 265.7°,
   from 0.027 to 0.028 ms and from 0.51 to 0.55°. `{ sounds: { placementCheck: false } }` leaves the
   check out.
 - **Lining up.** An average of beats is biased when the amplitude changes while they are taken:
@@ -632,6 +650,48 @@ whose largest apparent jump is 1.45 ms; and without the standard errors, the che
 restarted on `omega-3861-b.wav`, whose timestamps scatter by about 1 ms, and showed
 -56.5 ±43.2 s/day.
 
+Since 2 December a jump also starts again the stretch that the amplitude and the beat error from
+the unlocks are read from, with "changed: reading again" until it holds 15 s of beats. Those
+readings place each sound from its beat's timestamp, so beats timed on either side of a jump do
+not average into one beat, and until then the stretch ran on through the jump. The jump check has
+not yet fired on a real capture, so this was measured in Node on two made-up cases. With the
+timestamps the readings are given moved by 2.5 ms from 35 s on, the Omega's Safari capture had
+every reading in the 24 s left held back as not clear enough, with up to 315° underneath against
+the 288° to 290° shown before; started again at the jump, it read 288.5° and 286.7° from the
+beats after it. On the simulated watch whose every beat comes 2.5 ms later from 40 s on, where
+the sounds move with their timestamps, the beat error from the unlocks was held back in four of
+the six readings after the jump and shown at 0.34 and 0.40 ms in the others, against the true
+0.40, while the amplitude stayed right. Now both show the dash from 41.9 s; the amplitude is
+back at 56.2 s, 271.8° against the true 273°, and the beat error at 61.3 s, 0.39 ms. That dash is
+the cost: the amplitude of a watch whose whole beat steps would have stayed on the screen.
+
+The jump search was rewritten on the same day as two lines, one on each side of the split, which
+is the same fit. For the 240 timestamps a beat type has in 60 s at 28,800 vph it takes 7 ms
+where it took 19 ms, once a second for each beat type. At the 60 s averaging window it had cost
+1.7% of real time at 28,800 vph and 2.6% at 36,000 on a computer; now its cost cannot be told
+from the 1% that runs differ by. It still grows with the square of the window. Where the
+reweighting leaves one side of a split resting on a single timestamp, the split is no longer
+judged. The old solution went on from there with numbers that meant nothing: of 3,000 made-up
+stretches of 60 timestamps with one in ten 3 ms out and no jump, it gave 12 a significance over
+a million, with jumps of up to 16,859 ms, and found a jump in 19, where the new one finds one in
+9. A jump counts only when every timed beat type shows it, so one type's false one does not
+start the stretch again alone. On the six recordings and six of Lawrence's captures that are not
+published, every status, beat and timing reading is the same as before.
+
+A review of the pipeline's code on 2 December found three smaller faults, fixed with these:
+
+- A sample that is not a number, or is infinite, left the band filters, which carry their memory
+  from sample to sample, without a number for the rest of the session: a simulated watch with one
+  such sample at 2.5 s was never locked on. Such a sample is now taken as silence. Nothing
+  suggests that Safari delivers one.
+- A lock that the beats after it did not confirm left behind how well its beats had matched their
+  averaged beat, four matches of each beat type for a simulated watch that stops just after the
+  audio the lock was found in, and the next lock's first beats were judged by them. They now go
+  with the lock.
+- When the readings from the sounds had stopped waiting for beats, "too few clear beats", and
+  the beats then came, the screen went on saying so for the seconds the first reading took. It
+  says "needs 15 s of beats" again, as at a new lock.
+
 A watch that runs badly does not keep its beats on a regular grid: each beat falls a little
 early or late, by an amount that changes from beat to beat. The pipeline used to take such a
 watch for a faint one, because scattered beats match an averaged beat poorly, and it averaged
@@ -760,7 +820,9 @@ Known limits of the real-time pipeline:
   and one of 0.7 ms by up to 4.6 s/day. On a simulated watch whose rate swings by 40 s/day every
   70 s, the check at a new lock started the stretch again although nothing had jumped, and the
   rate's worst error over the run rose from 2.7 to 5.7 s/day. A faint watch timed over several
-  cycles gathers those timestamps more slowly, so its checks come later.
+  cycles gathers those timestamps more slowly, so its checks come later. Since 2 December a jump
+  starts the amplitude and the beat error from the unlocks again too, which show a dash for 15 s
+  or more after it, also where the whole beat stepped and the amplitude would have stayed right.
 
 ## The screen: amplitude, beat error and the names of the beats
 
@@ -783,7 +845,7 @@ dash with the reason under it:
 | --- | --- |
 | needs 15 s of beats | the lock is younger than that, or its first reading is still being worked out; "needed" once the source has stopped |
 | needs 20 s of beats | from 27 November until 2 December, amplitude only: the reading's beats span one 10 s block, so a sound that moves within it could not be lined up; "needed" once the source has stopped. The filter now shows the amplitude from that first block |
-| changed: reading again | the gaps between the timed beats stepped, as when the watch is adjusted, and both readings start again from the beats after the step, for 15 s or more (since 27 November) |
+| changed: reading again | the gaps between the timed beats stepped, as when the watch is adjusted, and both readings start again from the beats after the step, for 15 s or more (since 27 November); or, since 2 December, the timestamps of every timed beat type jumped, as when they move to another of the beat's sounds |
 | beats too faint | a beat type's timestamps each average several cycles, so no single beat can be placed |
 | too few clear beats | a lock old enough to have them has fewer than 10 confident beats of a type |
 | sounds not found | no unlock, or no lock to pair with it, in the averaged beats; or two pairs that could each be the lock; or a first sound where the other beat has its impulse, as when an unlock is lost |
@@ -1776,7 +1838,8 @@ js/dsp/steps.js        rule B: the stretch of beats starts again when the beat e
 js/dsp/amplitude-tracker.js  the amplitude followed over time: a slow filter fed with 10 s
                        blocks (milestone 8 step 5)
 js/dsp/jumps.js        the rate's stretch starts again when the timestamps jump, or when a new
-                       lock's first beats disagree with it (issue 40)
+                       lock's first beats disagree with it (issue 40); a jump starts the
+                       amplitude's and the beat error's again too
 js/dsp/names.js        which beat is the tick: the longer gap after it on a Swiss lever, the
                        longer time from unlock to lock on a co-axial (milestone 8)
 js/dsp/offline.js      runs all stages over a whole recording or a window of it

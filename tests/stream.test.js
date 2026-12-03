@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { synthesizeWatch } from '../js/audio/simulator.js';
+import { Pipeline } from '../js/dsp/pipeline.js';
 import { readiness, takeReading, describeReading } from '../js/ui/positions.js';
 import { stream, join, againstTruth, tickParity } from './helpers/stream.js';
 
@@ -148,6 +149,47 @@ test('noise and mains buzz alone never give a lock', () => {
   assert.equal(r.status.length, 0);
   assert.equal(r.readings.length, 0);
   assert.equal(r.beats.length, 0);
+});
+
+test('a sample that is not a number, or is infinite, is taken as silence, and the watch is found and read all the same', () => {
+  // A clear watch for 20 s with two samples spoiled before the lock. The band filters carry
+  // their memory from one sample to the next: until 2 December 2026 a single such sample left
+  // every envelope without a number for the rest of the session, and the watch was never found.
+  const w = synthesizeWatch({ bph: 28800, rate: 12, beatOffsetMs: 0.3, gain: 1.6, seconds: 20, seed: 1 });
+  const spoiled = Float32Array.from(w.channels[0]);
+  spoiled[Math.round(2.5 * w.sampleRate)] = NaN;
+  spoiled[Math.round(4 * w.sampleRate)] = Infinity;
+  const r = stream([spoiled], w.sampleRate, { chunk: 1024 });
+  assert.equal(r.pipeline.badSamples, 2);
+  assert.ok(r.status.length > 0 && r.status[0].state === 'tracking' && r.status[0].t < 10, 'locked within 10 s');
+  assert.ok(r.status.every((x) => x.state === 'tracking'), 'lock never lost');
+  assert.ok(r.last && r.last.rate !== null && r.last.rateSd !== null);
+  assert.ok(Math.abs(r.last.rate - 12) <= 3 * r.last.rateSd + 0.05 && r.last.rateSd < 1, `rate ${r.last.rate.toFixed(2)} ± ${r.last.rateSd.toFixed(2)}`);
+  near(r.last.beatErrorMs, 0.3, 0.05, 'beat error');
+});
+
+test('a lock that the beats after it do not confirm leaves nothing behind for the next lock\'s beats to be judged by', () => {
+  // The watch stops 0.6 s into the 2 s of audio that the first attempt holds back, so the lock
+  // found in the 6 s before it is not confirmed. A few of its beats were heard and trusted;
+  // until 2 December 2026 how closely they matched the averaged beat stayed in the pipeline,
+  // four of each beat type here, and the next lock's first beats were held against them.
+  const w = synthesizeWatch({ bph: 28800, rate: 5, beatOffsetMs: 0.3, gain: 3, seconds: 9, seed: 3, loudness: (k, t) => (t < 6.6 ? 1 : 0) });
+  const pipeline = new Pipeline(w.sampleRate, 1);
+  /** @type {{blocks: number, trusted: number}[]} */
+  const judged = [];
+  const confirm = pipeline.confirm.bind(pipeline);
+  pipeline.confirm = () => {
+    if (pipeline.lock && pipeline.lock.blocks >= 3) judged.push({ blocks: pipeline.lock.blocks, trusted: pipeline.lock.blocksOk });
+    confirm();
+  };
+  let tracking = false;
+  for (let i = 0; i < w.channels[0].length; i += 1024) {
+    for (const e of pipeline.push([w.channels[0].subarray(i, i + 1024)])) if (e.type === 'status' && e.state === 'tracking') tracking = true;
+  }
+  assert.equal(judged.length, 1, 'one lock was put to the beats after it');
+  assert.ok(judged[0].trusted >= 2 && judged[0].trusted < 0.5 * judged[0].blocks, `${judged[0].trusted} of its ${judged[0].blocks} timestamps trusted`);
+  assert.ok(!tracking && pipeline.lock === null && pipeline.state === 'listening', 'not confirmed');
+  assert.deepEqual(pipeline.shapes, [[], []]);
 });
 
 for (const [bph, rate] of /** @type {[number, number][]} */ ([[18000, -10], [19800, 20], [21600, -20], [25200, -30], [28800, 30], [36000, 10]])) {

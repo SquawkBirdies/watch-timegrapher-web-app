@@ -24,6 +24,10 @@ import { median } from './mathutil.js';
  * @property {number} sigma standard deviation expected for the innovation
  */
 
+/**
+ * The Kalman filter that predicts each beat: phase, period and tock offset, with their
+ * uncertainties. The top of this file gives its model.
+ */
 export class BeatTracker {
   /**
    * @param {Object} init
