@@ -1605,6 +1605,40 @@ Known limits of the live microphone:
 - The microphone cannot wait for the analysis. If the analysis falls more than 8 s behind, the
   measurement stops with a message. The iPhone ran the pipeline 22.6 times faster than real time.
 
+## Rate and amplitude over the run
+
+Above the trace, the Rate & Amplitude card draws the rate (seconds a day) and the amplitude
+(degrees) over the whole run, one above the other on a shared time axis, as a bench timegrapher
+plots them over hours. It was added on 3 December 2026 at Lawrence's request, after a Witschi
+instrument's display. A slow trouble that one reading hides shows there: a rate that drifts as the
+mainspring runs down, or an amplitude that dips at the same time every hour.
+
+Each line is what the readout above it showed, once a second: the rate over the averaging window,
+and the amplitude as the slow filter follows it in 10 s blocks. A break is a dash in the readout:
+before the lock, while the amplitude waits for its beats, after a lost lock or an interruption. The
+shaded band is each reading's stated uncertainty. Since each rate covers the averaging window, a
+sudden change shows as a slope across that window, and the amplitude is held between its blocks.
+Each panel's scale holds most of the values with a margin, at least 4 s/day and 20° wide, so a
+steady watch's small wanderings are not blown up; a stray value is drawn at the edge. The time
+axis runs from Start to now, in seconds, minutes or hours. Touching the graph reads both at that
+moment in the card's head ("−9.9 s/d ±0.09 · 214° ±0.3 at 1 min 47 s"), with a hairline through
+both panels. Each Start begins a new graph, so in Six positions each position has its own.
+
+In headless Chrome at phone size, on the simulator with its rate moved from +8 to −10 s/day at
+45 s and its amplitude from 270° to 215° at 80 s, the rate line fell over the next 15 s and read
+−9.9 ±0.09, and the amplitude broke off at about 91 s and came back at 214° from about 104 s. The
+Omega demo, replayed at speed, drew its rate moving between −0.3 and +1.6 s/day over its minute
+and its amplitude from 287° to 290°. Not yet seen on the iPhone.
+
+Known limits of the graph:
+
+- It keeps a day: 86,400 samples, about 3.5 MB. Drawn once a second, a day of samples took 19.5 ms
+  a draw in Chrome on a computer; the iPhone has not been timed. A long run also needs the screen
+  kept on and the phone charging; the longest run on the phone so far was about five minutes.
+- The rate's points overlap: each covers the averaging window, so neighbouring points share most
+  of their beats and the line looks smoother than independent readings would.
+- A new Start begins a new graph. The old one is not kept, and cannot be exported yet.
+
 ## Six positions
 
 A watch keeps slightly different time in each position, because gravity acts on its balance
@@ -1746,6 +1780,7 @@ averaging window under them, and dashes instead of stale numbers when there is n
 microphone is interrupted (see [The
 screen](#the-screen-amplitude-beat-error-and-the-names-of-the-beats)). When the watch runs
 irregularly, a warning below them says by how much its beats wander from one to the next. Below are
+the Rate & Amplitude graph (see [Rate and amplitude over the run](#rate-and-amplitude-over-the-run));
 the trace, one dot per beat in milliseconds ahead of an ideal clock with low-confidence beats dimmed
 and beats not yet named in grey; a signal meter with advice; and the averaged tick and tock, with a
 bar from each beat's unlock to its lock while an amplitude is shown. Under the meter a line of fine
@@ -1894,6 +1929,7 @@ js/audio/file-source.js  decodes a recording and hands it out in chunks
 js/audio/player.js     paces a source in real time, or faster
 js/ui/model.js         what the screen shows, worked out from the pipeline's events
 js/ui/trace.js         the trace
+js/ui/rate-amplitude.js  the rate and the amplitude over the whole run
 js/ui/waveform.js      the averaged tick and tock, with a bar from each unlock to its lock
 js/ui/canvas.js        drawing helpers and chart colours
 js/ui/wake.js          keeps the screen on while measuring
