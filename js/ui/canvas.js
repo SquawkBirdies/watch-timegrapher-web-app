@@ -32,6 +32,7 @@ export function prepare(canvas) {
  * @property {string} text
  * @property {string} faint secondary text
  * @property {string} surface
+ * @property {string} accent the Rate & Amplitude graph's lines
  * @property {string} font
  */
 
@@ -51,6 +52,7 @@ export function chartColors(element) {
     text: v('--muted'),
     faint: v('--faint'),
     surface: v('--surface'),
+    accent: v('--accent'),
     font: v('--font'),
   };
 }

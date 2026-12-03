@@ -12,7 +12,7 @@ import { amplitudeOf, BLOCK_SECONDS, KIND_LIFT_ANGLE } from '../js/dsp/amplitude
 import { encodeWav, decodeWav } from '../js/audio/wav.js';
 import { RecordingSource } from '../js/audio/file-source.js';
 import { Player } from '../js/audio/player.js';
-import { Measurement, traceRange, ticks, formatRate, formatMs, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, soundsInWords, whyWords, liftHint, beatName, shiftEvent, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS, TRACK_BLOCK_SECONDS, COAXIAL_LIFT_LIMIT, readingsLine, stateText, irregularWarning, escapementPrompt, SWITCH_LIFT_ANGLE } from '../js/ui/model.js';
+import { HISTORY_SECONDS, historyRange, timeTicks, formatElapsed, Measurement, traceRange, ticks, formatRate, formatMs, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, soundsInWords, whyWords, liftHint, beatName, shiftEvent, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS, TRACK_BLOCK_SECONDS, COAXIAL_LIFT_LIMIT, readingsLine, stateText, irregularWarning, escapementPrompt, SWITCH_LIFT_ANGLE } from '../js/ui/model.js';
 import { FIRST_READING_SECONDS } from '../js/dsp/soundstage.js';
 import { tickByGap, tickByLift, NAME_SD } from '../js/dsp/names.js';
 import { clean, DEFAULTS, SETTINGS_KEY, DIALOG_SETTINGS, withDialogDefaults, settingsChange } from '../js/store.js';
@@ -797,4 +797,51 @@ test('the theme follows the phone unless light or dark is chosen, and both ways 
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(html.includes(`localStorage.getItem('${SETTINGS_KEY}')`), 'index.html reads the settings key');
   assert.ok(html.indexOf('dataset.theme') < html.indexOf('css/app.css'), 'before the style sheet loads');
+});
+
+test('the Rate & Amplitude graph keeps the readout\'s numbers over the run, with a break at each dash, and keeps up to a day', () => {
+  const m = new Measurement();
+  m.start();
+  const track = (/** @type {number|null} */ amplitude) => ({ amplitude, amplitudeSd: amplitude === null ? null : 1.2, why: amplitude === null ? 'waiting' : null });
+  const reading = (/** @type {number} */ t, /** @type {number|null} */ rate, /** @type {number|null} */ amplitude) =>
+    /** @type {any} */ ({ type: 'readings', t, window: [t - 20, t], windowStart: t - 20, windowSeconds: 20, rate, rateSd: rate === null ? null : 0.1, signal: null, irregular: false, tick: null, sounds: { track: track(amplitude) } });
+  m.apply({ type: 'status', state: 'tracking', reason: 'locked', bph: 28800, cyclesAveraged: [1, 1], t: 8 });
+  m.apply(reading(9, 5.1, null));
+  m.apply(reading(25, 5.3, 271));
+  // Lost: the blank readings make a break.
+  m.apply({ type: 'status', state: 'listening', reason: 'lost', bph: null, cyclesAveraged: null, t: 30 });
+  m.apply({ type: 'readings', t: 30, window: null, windowStart: null, windowSeconds: null, signal: null, irregular: false, sounds: null, tick: null, fits: [null, null], rate: null, rateSd: null, jitterMs: null, beatErrorMs: null, beatOffsetMs: null, beatErrorDetail: null });
+  // A readings event that comes while not locked shows nothing either.
+  m.apply(reading(31, 6, 270));
+  m.apply({ type: 'status', state: 'tracking', reason: 'locked', bph: 28800, cyclesAveraged: [1, 1], t: 34 });
+  m.apply(reading(35, 5.2, 268));
+  m.setPosition(40);
+  m.interrupt();
+  // Out of order: ignored rather than drawn backwards.
+  m.apply(reading(38, 1, 1));
+  assert.deepEqual(m.history.map((s) => [s.t, s.rate, s.amplitude]), [[9, 5.1, null], [25, 5.3, 271], [30, null, null], [31, null, null], [35, 5.2, 268], [40, null, null]]);
+  assert.equal(m.history[1].amplitudeSd, 1.2);
+  // A day at most.
+  for (let t = 41; t <= 41 + HISTORY_SECONDS; t += 3600) m.record({ t, rate: 1, rateSd: 0.1, amplitude: null, amplitudeSd: null });
+  assert.ok(m.history[0].t >= m.history[m.history.length - 1].t - HISTORY_SECONDS);
+  m.start();
+  assert.deepEqual(m.history, []);
+});
+
+test('the graph\'s scales hold most values with a margin but are never narrower than a steady watch needs, and its time labels suit the run', () => {
+  assert.deepEqual(historyRange([], 4), [-2, 2]);
+  assert.deepEqual(historyRange([], 20, [240, 300]), [240, 300]);
+  // A steady watch: +5.2 to +5.4 s/d spread over 4 s/d, not blown up.
+  const [lo, hi] = historyRange([5.2, 5.3, 5.4], 4);
+  assert.ok(Math.abs(hi - lo - 4) < 1e-9 && Math.abs((hi + lo) / 2 - 5.3) < 1e-9);
+  // A change from +8 to -10: both ends inside, with a margin; one stray value of 100 is not.
+  const values = [...Array(60).fill(8), ...Array(60).fill(-10), 100];
+  const [a, b] = historyRange(values, 4);
+  assert.ok(a < -10 && b > 8 && b < 20, `${a} to ${b}`);
+  assert.deepEqual(timeTicks(60, 4).map((x) => x.label), ['0', '15 s', '30 s', '45 s', '60 s']);
+  assert.deepEqual(timeTicks(600, 5).map((x) => x.label), ['0', '2 min', '4 min', '6 min', '8 min', '10 min']);
+  assert.deepEqual(timeTicks(4 * 3600, 4).map((x) => x.label), ['0', '1 h', '2 h', '3 h', '4 h']);
+  assert.equal(formatElapsed(45.4), '45 s');
+  assert.equal(formatElapsed(192), '3 min 12 s');
+  assert.equal(formatElapsed(3900), '1 h 05 min');
 });

@@ -507,6 +507,15 @@ test('on the screen, that lever is named at the lock by the longer gap after its
     seen.push({ reading: e, words: soundsReadout(m.state === 'tracking', m.readings, 50), ready: readiness(true, e, 20, m.lockSince).ready, names: [...new Set(m.points().map((p) => p.name))] });
   }
   const lock = /** @type {number} */ (m.lockSince);
+  // The Rate & Amplitude graph keeps what the readout showed, reading by reading: the rate, and
+  // the amplitude exactly when the readout had a number for it.
+  for (const x of seen) {
+    const h = m.history.find((s) => s.t === x.reading.t);
+    assert.ok(h, `a sample at ${x.reading.t.toFixed(2)} s`);
+    assert.equal(h.rate, x.reading.rate);
+    assert.equal(h.amplitude === null ? '—' : h.amplitude.toFixed(0), x.words.amplitude, `amplitude at ${x.reading.t.toFixed(2)} s`);
+  }
+  assert.ok(m.history.some((s) => s.amplitude !== null) && m.history.some((s) => s.rate !== null && s.amplitude === null), 'the amplitude joins the rate later');
   // The names: with the first reading, and every dot of the trace then has one. The simulated
   // odd beats lock 0.5 ms from midway between the even ones; the tick is the beat the longer
   // gap follows.

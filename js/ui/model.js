@@ -43,6 +43,21 @@
 /** Beats older than this are dropped from the trace, to bound memory on long sessions. */
 const KEEP_SECONDS = 600;
 
+/**
+ * The rate and the amplitude as the readout showed them at one moment, for the Rate & Amplitude
+ * graph. A null is a dash: no lock, a reading held back, or an interruption.
+ * @typedef {Object} HistorySample
+ * @property {number} t seconds from the start of the run
+ * @property {number|null} rate seconds per day
+ * @property {number|null} rateSd its statistical uncertainty
+ * @property {number|null} amplitude degrees, as the slow filter follows it
+ * @property {number|null} amplitudeSd its uncertainty
+ */
+
+/** How far back the Rate & Amplitude graph reaches: a day at one sample a second is 86,400
+ *  samples, about 3.5 MB, which a phone holds easily. */
+export const HISTORY_SECONDS = 24 * 3600;
+
 export class Measurement {
   constructor() {
     /** @type {'idle'|'listening'|'tracking'} */
@@ -61,6 +76,8 @@ export class Measurement {
     this.lockSince = null;
     /** Seconds of audio sent to the pipeline so far. */
     this.audioSeconds = 0;
+    /** @type {HistorySample[]} the readout's rate and amplitude over the run, in time order */
+    this.history = [];
   }
 
   /**
@@ -82,6 +99,7 @@ export class Measurement {
     this.lockedAt = null;
     this.lockSince = null;
     this.audioSeconds = 0;
+    this.history = [];
   }
 
   /** @param {number} seconds */
@@ -99,6 +117,25 @@ export class Measurement {
     this.readings = null;
     this.waveform = null;
     this.lockSince = null;
+    // A gap in the graph: nothing heard during the interruption is measured.
+    this.record({ t: this.audioSeconds, rate: null, rateSd: null, amplitude: null, amplitudeSd: null });
+  }
+
+  /**
+   * Add a moment to the graph's history, dropping what is older than it reaches.
+   * @param {HistorySample} sample
+   */
+  record(sample) {
+    const h = this.history;
+    // Readings come in time order; a sample out of order would draw the line backwards.
+    if (h.length && sample.t < h[h.length - 1].t) return;
+    h.push(sample);
+    const oldest = sample.t - HISTORY_SECONDS;
+    if (h[0].t < oldest) {
+      let k = 0;
+      while (k < h.length && h[k].t < oldest) k++;
+      h.splice(0, k);
+    }
   }
 
   /** @param {PipelineEvent} e */
@@ -144,6 +181,17 @@ export class Measurement {
       // the beat numbers carry on, and drops them only when the escapement setting changes.
       const ep = this.episodes[this.episodes.length - 1];
       if (ep && e.window !== null && this.state === 'tracking') ep.tick = e.tick;
+      // The graph keeps what the readout shows: numbers only while locked, else a dash.
+      const shown = this.state === 'tracking' && e.window !== null;
+      const track = shown && e.sounds ? e.sounds.track : null;
+      const amplitude = track && track.amplitude !== null && track.amplitudeSd !== null;
+      this.record({
+        t: e.t,
+        rate: shown && e.rate !== null && e.rateSd !== null ? e.rate : null,
+        rateSd: shown && e.rate !== null && e.rateSd !== null ? e.rateSd : null,
+        amplitude: track && amplitude ? track.amplitude : null,
+        amplitudeSd: track && amplitude ? track.amplitudeSd : null,
+      });
     } else if (e.type === 'waveform') {
       this.waveform = e;
     }
@@ -278,6 +326,66 @@ export function ticks(lo, hi, count) {
   // Whole multiples of the step, rounded so that 3 × 0.2 is 0.6 and not 0.6000000000000001.
   for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + 1e-9 * step; k++) out.push(Number((k * step).toPrecision(12)) || 0);
   return out;
+}
+
+/**
+ * The vertical range of one panel of the Rate & Amplitude graph: most of the values, with a
+ * margin, and never narrower than `minSpan`, so that a steady watch's small wanderings are not
+ * blown up to fill the panel. Stray values are drawn at the edge.
+ * @param {number[]} values
+ * @param {number} minSpan
+ * @param {[number, number]} [fallback] the range with no values
+ * @returns {[number, number]}
+ */
+export function historyRange(values, minSpan, fallback = [-minSpan / 2, minSpan / 2]) {
+  const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  if (v.length === 0) return fallback;
+  const at = (/** @type {number} */ q) => v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))];
+  let lo = at(0.02);
+  let hi = at(0.98);
+  const margin = 0.1 * (hi - lo);
+  lo -= margin;
+  hi += margin;
+  if (hi - lo < minSpan) {
+    const mid = (hi + lo) / 2;
+    lo = mid - minSpan / 2;
+    hi = mid + minSpan / 2;
+  }
+  return [lo, hi];
+}
+
+/** Steps between time labels, in seconds: round numbers of seconds, minutes and hours. */
+const TIME_STEPS = [5, 10, 15, 20, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 21600, 43200];
+
+/**
+ * Labels for a time axis from 0 to `to` seconds: about `count` of them, in seconds, minutes or
+ * hours as the step suits ("20 s", "5 min", "2 h").
+ * @param {number} to
+ * @param {number} count
+ * @returns {{t: number, label: string}[]}
+ */
+export function timeTicks(to, count) {
+  const raw = to / Math.max(1, count);
+  const step = TIME_STEPS.find((s) => s >= raw) || TIME_STEPS[TIME_STEPS.length - 1];
+  /** @type {{t: number, label: string}[]} */
+  const out = [];
+  for (let t = 0; t <= to + 1e-9; t += step) {
+    const label = step < 60 ? `${t} s` : step < 3600 ? `${t / 60} min` : `${t / 3600} h`;
+    out.push({ t, label: t === 0 ? '0' : label });
+  }
+  return out;
+}
+
+/**
+ * A moment of a run in words, for the graph's reading: "45 s", "3 min 12 s", "1 h 05 min".
+ * @param {number} seconds
+ * @returns {string}
+ */
+export function formatElapsed(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ${s % 60} s`;
+  return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')} min`;
 }
 
 /**

@@ -3,7 +3,8 @@
 // in real time for the simulator and recordings; the worker's events update the measurement
 // model, and the screen is redrawn from the model.
 
-import { Measurement, formatRate, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, liftHint, escapementPrompt, readingsLine, stateText, irregularWarning, shiftEvent, microphoneProblem, describeInput, formatDuration, saveLabel, recordingMegabytes } from './ui/model.js';
+import { RateAmplitudeView } from './ui/rate-amplitude.js';
+import { Measurement, formatElapsed, formatRate, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, liftHint, escapementPrompt, readingsLine, stateText, irregularWarning, shiftEvent, microphoneProblem, describeInput, formatDuration, saveLabel, recordingMegabytes } from './ui/model.js';
 import { TraceView } from './ui/trace.js';
 import { WaveformView } from './ui/waveform.js';
 import { ScreenWake } from './ui/wake.js';
@@ -219,6 +220,10 @@ let problem = '';
 
 const measurement = new Measurement();
 const traceView = new TraceView(ui.trace);
+// The graph's reading goes in its card's head, as text: the values lead, the moment follows.
+const rateAmplitudeView = new RateAmplitudeView(/** @type {HTMLCanvasElement} */ ($('rate-amplitude')), (picked) => {
+  $('ra-pick').textContent = picked ? historyReading(picked) : '';
+});
 const waveView = new WaveformView(ui.waveform);
 const worker = new Worker(new URL('./dsp/worker.js', import.meta.url), { type: 'module' });
 const wake = new ScreenWake();
@@ -731,6 +736,11 @@ function render() {
   ui.irregular.hidden = warning === null;
   ui.irregularText.textContent = warning || '';
 
+  // Rate & Amplitude over the whole run.
+  const historyMessage = tracking ? 'Waiting for the first reading' : src.interrupted ? 'Interrupted' : src.running ? 'Shown once locked' : run && (run.posted || run.interruptions) ? 'No lock' : 'Press Start';
+  rateAmplitudeView.set(m.history, m.audioSeconds, loading || historyMessage);
+  $('rate-amplitude').setAttribute('aria-label', historyLabel(m.history, m.audioSeconds) || `Rate and amplitude: ${loading || historyMessage}`);
+
   // Trace.
   const now = m.audioSeconds;
   const whole = src.finished || (!src.running && run && run.kind !== 'simulator');
@@ -932,6 +942,47 @@ function setLegend(legend, chips) {
       return chip;
     }),
   );
+}
+
+/**
+ * One moment of the Rate & Amplitude graph in words, for its card's head.
+ * @param {import('./ui/model.js').HistorySample} h
+ * @returns {string}
+ */
+function historyReading(h) {
+  const rate = h.rate !== null && h.rateSd !== null ? `${formatRate(h.rate)} s/d ±${h.rateSd < 0.1 ? h.rateSd.toFixed(2) : h.rateSd.toFixed(1)}` : 'rate —';
+  const amplitude = h.amplitude !== null && h.amplitudeSd !== null ? `${h.amplitude.toFixed(0)}° ±${h.amplitudeSd.toFixed(1)}` : 'amplitude —';
+  return `${rate} · ${amplitude} at ${formatElapsed(h.t)}`;
+}
+
+/**
+ * The graph for a screen reader: how long it covers and between what values each reading moved.
+ * @param {import('./ui/model.js').HistorySample[]} samples
+ * @param {number} now
+ * @returns {string} empty while there is nothing to describe
+ */
+function historyLabel(samples, now) {
+  /** @param {(s: import('./ui/model.js').HistorySample) => number|null} pick */
+  const span = (pick) => {
+    // A loop rather than Math.min(...values): a day of samples is more arguments than Safari
+    // allows in one call.
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const s of samples) {
+      const v = pick(s);
+      if (v === null) continue;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    return lo <= hi ? [lo, hi] : null;
+  };
+  const rate = span((s) => s.rate);
+  const amplitude = span((s) => s.amplitude);
+  if (!rate && !amplitude) return '';
+  const parts = [`Rate and amplitude over ${formatElapsed(now)}`];
+  if (rate) parts.push(`rate from ${formatRate(rate[0])} to ${formatRate(rate[1])} s/d`);
+  if (amplitude) parts.push(`amplitude from ${amplitude[0].toFixed(0)}° to ${amplitude[1].toFixed(0)}°`);
+  return parts.join(', ');
 }
 
 function selectedName() {
