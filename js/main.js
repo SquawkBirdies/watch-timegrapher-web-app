@@ -1101,7 +1101,7 @@ function openLog(key) {
  * @returns {Promise<string>} what became of it, in words; '' when the share sheet was dismissed
  */
 async function exportLog(shown) {
-  const text = logCsv(shown, { exported: new Date(), version: appCommit ? appCommit.slice(0, 7) : null, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const text = logCsv(shown, { exported: new Date(), version: appCommit ? appCommit.slice(0, 7) : null });
   const name = csvName(shown);
   const how = await offerFile(new Blob([text], { type: 'text/csv' }), name);
   if (how === 'shared') return `Shared ${name}.`;

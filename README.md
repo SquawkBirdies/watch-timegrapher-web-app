@@ -1716,17 +1716,20 @@ Export CSV, beside Start new log and in an opened log, offers the log as one CSV
 share sheet (on the iPhone, Save to Files or Numbers), or as a download on a computer without one,
 named for the watch and when the log was started:
 `timegrapher-omega-seamaster-300-20261203-093005.csv`. The file starts with a header (decided on 2
-December): the watch's name, when the log was started and exported, the time zone those times are
-in, and the app's version (its commit, "unknown" when served other than by GitHub Pages). Then comes
-a table with a row for each of the six positions: position, rate and its ±, beat error and its ±,
-amplitude and its ±, lift angle, window, beats, time saved, and notes; and a summary row with the
-average rate, largest beat error and median amplitude in their columns and the rest in its notes
-(the spread, the fastest and slowest positions, and any left out). Every number is rounded as the
-screen shows it, written plainly for a spreadsheet (−1.4 s/d on the screen is -1.4 in the file). The
-notes give what the screen's row says beyond the numbers: why a beat error or amplitude is missing,
-an irregular beat, an uncertain rate, the timestamps and cycles of a faint watch, and the source
-when it was not the microphone. A position not measured has an empty row saying so. The file is
-UTF-8 with a byte order mark, so that ± and ° read correctly, and its lines end in CRLF.
+December): the watch's name, when the log was started and exported, and the app's version (its
+commit, "unknown" when served other than by GitHub Pages). Its times are in UTC, as its headings say
+("Log started (UTC)", "Saved (UTC)"), written 2026-12-03 17:30:05 so that a spreadsheet reads them
+as times without converting them (decided on 3 December; the file name keeps the local time, as the
+recordings' names do). Then comes a table with a row for each of the six positions: position, rate
+and its ±, beat error and its ±, amplitude and its ±, lift angle, window, beats, time saved, and
+notes; and a summary row with the average rate, largest beat error and median amplitude in their
+columns and the rest in its notes (the spread, the fastest and slowest positions, and any left out).
+Every number is rounded as the screen shows it, written plainly for a spreadsheet (−1.4 s/d on the
+screen is -1.4 in the file). The notes give what the screen's row says beyond the numbers: why a
+beat error or amplitude is missing, an irregular beat, an uncertain rate, the timestamps and cycles
+of a faint watch, and the source when it was not the microphone. A position not measured has an
+empty row saying so. The file is UTF-8 with a byte order mark, so that ± and ° read correctly, and
+its lines end in CRLF.
 
 Checked in Chrome on a computer at phone size, from a log put straight into the browser's storage
 (not a measurement): the Watch field named the log and its entry in History at once; Export CSV

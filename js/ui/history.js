@@ -98,13 +98,14 @@ export function csvName(log) {
 }
 
 /**
- * A local date and time as a spreadsheet reads it: 2026-12-03 14:30:05.
+ * A time in UTC as a spreadsheet reads it: 2026-12-03 17:30:05. The file keeps its times in UTC,
+ * which its headings say, so that they need no time zone beside them (decided on 3 December 2026
+ * at Lawrence Fan's request). A spreadsheet takes them as they are, without converting them.
  * @param {Date} date
  * @returns {string}
  */
-export function localStamp(date) {
-  const pad = (/** @type {number} */ v) => String(v).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+export function utcStamp(date) {
+  return date.toISOString().slice(0, 19).replace('T', ' ');
 }
 
 /** The columns of the table of positions, after the header lines. */
@@ -119,7 +120,7 @@ export const CSV_COLUMNS = Object.freeze([
   'Lift angle (°)',
   'Window (s)',
   'Beats',
-  'Saved',
+  'Saved (UTC)',
   'Notes',
 ]);
 
@@ -145,21 +146,20 @@ function plain(shown) {
 
 /**
  * The log as a CSV file's text: a header of the watch's name, when the log was started and
- * exported, the time zone those are in and the app's version; a blank line; then a table with a
+ * exported, in UTC, and the app's version; a blank line; then a table with a
  * row for each position, in the usual order, and a summary row. Every number is rounded as the
  * screen shows it, so that the file and the screen agree. Lines end in CRLF, as RFC 4180 has it,
  * and the text starts with a byte order mark so that spreadsheets read ± and ° as UTF-8.
  * @param {PositionLog} log
- * @param {{exported: Date, version: string|null, timeZone: string}} context
+ * @param {{exported: Date, version: string|null}} context
  * @returns {string}
  */
 export function logCsv(log, context) {
   /** @type {string[][]} */
   const lines = [
     ['Watch', log.watch.trim()],
-    ['Log started', log.started ? localStamp(new Date(log.started)) : ''],
-    ['Exported', localStamp(context.exported)],
-    ['Time zone', context.timeZone],
+    ['Log started (UTC)', log.started ? utcStamp(new Date(log.started)) : ''],
+    ['Exported (UTC)', utcStamp(context.exported)],
     ['App version', context.version || 'unknown'],
     [],
     [...CSV_COLUMNS],
@@ -187,7 +187,7 @@ export function logCsv(log, context) {
       r.liftAngle === null ? '' : String(r.liftAngle),
       String(Math.round(r.windowSeconds)),
       String(r.beats),
-      localStamp(new Date(r.savedAt)),
+      utcStamp(new Date(r.savedAt)),
       notes.join('; '),
     ]);
   }
