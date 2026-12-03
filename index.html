@@ -37,7 +37,7 @@
     <button type="button" role="radio" data-mode="positions" aria-checked="false">Six positions</button>
   </div>
 
-  <section class="card readout" aria-label="Readings">
+  <section class="card readout" aria-label="Readings, and the rate and amplitude over the run">
     <div class="state" id="state" data-state="idle" role="status">Not running</div>
     <div class="numbers">
       <div class="num" id="num-rate">
@@ -69,6 +69,11 @@
       <strong>Irregular beat</strong>
       <span id="irregular-text"></span>
     </div>
+    <div class="history">
+      <p class="fine" id="ra-pick"></p>
+      <canvas id="rate-amplitude" role="img" aria-label="Rate and amplitude over the run"></canvas>
+      <p class="caption">Since Start. Each rate covers the averaging window. Shaded: its uncertainty; a gap: no reading.</p>
+    </div>
   </section>
 
   <section class="card" id="positions" aria-labelledby="positions-title" hidden>
@@ -94,12 +99,6 @@
     </div>
   </section>
 
-  <section class="card" aria-labelledby="ra-title">
-    <div class="card-head"><h2 id="ra-title">Rate &amp; Amplitude</h2><span class="fine" id="ra-pick"></span></div>
-    <canvas id="rate-amplitude" role="img" aria-label="Rate and amplitude over the run"></canvas>
-    <p class="caption" id="ra-caption">The rate and the amplitude as the readings above showed them, from Start. Each rate is over the averaging window, so a sudden change shows as a slope across it. The shaded band is each reading's uncertainty, and a break is a dash. Touch the graph to read it.</p>
-  </section>
-
   <section class="card" aria-labelledby="trace-title">
     <div class="card-head">
       <h2 id="trace-title">Trace</h2>
@@ -108,7 +107,7 @@
       </div>
     </div>
     <canvas id="trace" role="img" aria-label="Trace of beat timings"></canvas>
-    <p class="caption" id="trace-caption">Milliseconds ahead of an ideal clock. A gaining watch climbs. Touch a dot to read it.</p>
+    <p class="caption" id="trace-caption">Milliseconds ahead of an ideal clock; a gaining watch climbs. Touch a dot to read it.</p>
   </section>
 
   <section class="card" aria-labelledby="signal-title">
@@ -127,7 +126,7 @@
       <div class="legend" aria-hidden="true" id="wave-legend"><span><i class="tick"></i>tick</span><span><i class="tock"></i>tock</span></div>
     </div>
     <canvas id="waveform" role="img" aria-label="Averaged tick and tock"></canvas>
-    <p class="caption" id="wave-caption">Sound level above 1.5 kHz around the moment each beat is timed, averaged over many beats.</p>
+    <p class="caption" id="wave-caption">Sound above 1.5 kHz around each beat, averaged.</p>
   </section>
 
   <section class="card" aria-labelledby="source-title">

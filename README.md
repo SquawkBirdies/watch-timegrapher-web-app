@@ -1607,22 +1607,27 @@ Known limits of the live microphone:
 
 ## Rate and amplitude over the run
 
-Above the trace, the Rate & Amplitude card draws the rate (seconds a day) and the amplitude
+Under the readings, in the same card, a graph draws the rate (seconds a day) and the amplitude
 (degrees) over the whole run, one above the other on a shared time axis, as a bench timegrapher
 plots them over hours. It was added on 3 December 2026 at Lawrence's request, after a Witschi
-instrument's display. A slow trouble that one reading hides shows there: a rate that drifts as the
-mainspring runs down, or an amplitude that dips at the same time every hour.
+instrument's display, first as a card of its own above the trace (pull request 80) and the same day
+joined to the readings card, under a hairline and without a heading, at his request. A slow trouble
+that one reading hides shows there: a rate that drifts as the mainspring runs down, or an amplitude
+that dips at the same time every hour.
 
-Each line is what the readout above it showed, once a second: the rate over the averaging window,
+Each line is what the readings above it showed, once a second: the rate over the averaging window,
 and the amplitude as the slow filter follows it in 10 s blocks. A break is a dash in the readout:
 before the lock, while the amplitude waits for its beats, after a lost lock or an interruption. The
 shaded band is each reading's stated uncertainty. Since each rate covers the averaging window, a
 sudden change shows as a slope across that window, and the amplitude is held between its blocks.
 Each panel's scale holds most of the values with a margin, at least 4 s/day and 20° wide, so a
-steady watch's small wanderings are not blown up; a stray value is drawn at the edge. The time
-axis runs from Start to now, in seconds, minutes or hours. Touching the graph reads both at that
-moment in the card's head ("−9.9 s/d ±0.09 · 214° ±0.3 at 1 min 47 s"), with a hairline through
-both panels. Each Start begins a new graph, so in Six positions each position has its own.
+steady watch's small wanderings are not blown up; a stray value is drawn at the edge. The time axis
+runs from Start to now, in seconds, minutes or hours. The line above the graph says "Touch the graph
+to read it." once there is something to read; touching it reads both at that moment there ("−9.9 s/d
+±0.09 · 214° ±0.3 at 1 min 47 s"), with a hairline through both panels. Its caption, like the
+trace's and the averaged beat's, was shortened the same day at his request: "Since Start. Each rate
+covers the averaging window. Shaded: its uncertainty; a gap: no reading." Each Start begins a new
+graph, so in Six positions each position has its own.
 
 In headless Chrome at phone size, on the simulator with its rate moved from +8 to −10 s/day at
 45 s and its amplitude from 270° to 215° at 80 s, the rate line fell over the next 15 s and read
@@ -1779,9 +1784,9 @@ uncertainty or the reason for a dash under it, with the beat rate, escapement, l
 averaging window under them, and dashes instead of stale numbers when there is no lock or the
 microphone is interrupted (see [The
 screen](#the-screen-amplitude-beat-error-and-the-names-of-the-beats)). When the watch runs
-irregularly, a warning below them says by how much its beats wander from one to the next. Below are
-the Rate & Amplitude graph (see [Rate and amplitude over the run](#rate-and-amplitude-over-the-run));
-the trace, one dot per beat in milliseconds ahead of an ideal clock with low-confidence beats dimmed
+irregularly, a warning below them says by how much its beats wander from one to the next. Under a
+hairline in the same card, a graph draws the rate and the amplitude over the run (see [Rate and
+amplitude over the run](#rate-and-amplitude-over-the-run)). Below are the trace, one dot per beat in milliseconds ahead of an ideal clock with low-confidence beats dimmed
 and beats not yet named in grey; a signal meter with advice; and the averaged tick and tock, with a
 bar from each beat's unlock to its lock while an amplitude is shown. Under the meter a line of fine
 print gives the input level and the share of real time the analysis uses, how often the sounds

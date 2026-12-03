@@ -4,7 +4,7 @@
 // both are drawn in one colour. Touching the trace shows the value of the nearest dot; touching
 // an empty part hides it again.
 
-import { prepare, chartColors } from './canvas.js';
+import { prepare, chartColors, drawMessage } from './canvas.js';
 import { traceRange, ticks } from './model.js';
 
 /** @typedef {import('./model.js').TracePoint} TracePoint */
@@ -119,7 +119,10 @@ export class TraceView {
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (const t of ticks(this.from, this.to, 4)) {
+    const xTicks = ticks(this.from, this.to, 4);
+    // Tenths for a span of a few seconds, so that 0.5 s is not labelled 1 s beside 1 s.
+    const xDigits = xTicks.length > 1 && xTicks[1] - xTicks[0] < 1 ? 1 : 0;
+    for (const t of xTicks) {
       const px = Math.round(this.x(t)) + 0.5;
       if (px < PAD.left - 1 || px > width - PAD.right + 1) continue;
       ctx.beginPath();
@@ -127,16 +130,13 @@ export class TraceView {
       ctx.lineTo(px, height - PAD.bottom);
       ctx.stroke();
       // Labels at the edges are kept inside the canvas.
-      const label = `${t.toFixed(0)} s`;
+      const label = `${t.toFixed(xDigits)} s`;
       const half = ctx.measureText(label).width / 2;
       ctx.fillText(label, Math.min(width - half - 1, Math.max(half + 1, px)), height - PAD.bottom + 6);
     }
 
     if (this.points.length === 0) {
-      ctx.fillStyle = c.faint;
-      ctx.font = `14px ${c.font}`;
-      ctx.textBaseline = 'middle';
-      ctx.fillText(this.message, PAD.left + (width - PAD.left - PAD.right) / 2, PAD.top + (height - PAD.top - PAD.bottom) / 2);
+      drawMessage(ctx, this.message, PAD.left + (width - PAD.left - PAD.right) / 2, PAD.top + (height - PAD.top - PAD.bottom) / 2, c);
       return;
     }
 
