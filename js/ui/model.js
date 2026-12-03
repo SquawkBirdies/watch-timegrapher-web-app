@@ -510,6 +510,8 @@ export function irregularWarning(readings) {
  * @property {boolean} finished a recording reached its end
  * @property {boolean} [interrupted] the microphone is interrupted
  * @property {boolean} [resumed] the microphone came back after an interruption
+ * @property {string} [loading] what the source is waiting for before it can run: a demo's
+ *   download ("Downloading 2.8 of 23.0 MB") or the microphone ("Waiting for the microphone")
  */
 
 /**
@@ -747,6 +749,11 @@ export function escapementPrompt(readings, escapement, kept, watch = null) {
  * @returns {string}
  */
 export function guidance(m, source) {
+  // While a demo downloads or the microphone is being opened nothing runs yet, which until
+  // 3 December 2026 read as "Choose a source below and press Start." beside the Stop button.
+  if (source.loading) {
+    return source.loading.startsWith('Downloading') ? 'Downloading the recording. Measuring starts once it has arrived.' : `${source.loading}. Measuring starts once it is ready.`;
+  }
   if (!source.running && !source.finished && m.state === 'idle') return 'Choose a source below and press Start.';
   if (source.running && source.interrupted) {
     return 'The microphone was interrupted, by a call, another app or the screen locking. Measuring starts again when the sound comes back.';

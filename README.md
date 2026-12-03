@@ -938,8 +938,12 @@ used to follow the latest analysis's own order, and could change sign within a r
 where that beat's unlock begins to where its lock begins, with its length beside it: 6.90 and 6.27
 ms on the Omega demo. The bars are the minute's reading; since 2 December the amplitude shown
 follows the same two sounds in 10 s blocks, so it can differ from what the bars' lengths give by a
-few degrees. A bar's end that falls outside the 12 ms shown either side of the beat is cut off
-there.
+few degrees. The graph shows 12 ms either side of the beat, and since 3 December, at Lawrence's
+request, it widens in 4 ms steps to hold both bars whole, up to 0.4 of a beat either side, the beat
+staying in the middle; until then a bar's end beyond 12 ms was cut off. His Mitoma, at 18,000 vph,
+showed bars of 12.57 and 13.65 ms running off the left edge; replayed from its five-minute capture
+in Chrome, it now shows 20 ms either side and both bars whole (13.18 and 14.19 ms at the end), as
+did every one of the 43 averaged beats with bars in that capture, read in Node at 52° of lift.
 
 **A co-axial with a Swiss lever's lift angle.** While the escapement is co-axial and the lift angle
 is above 40°, a note under the readings says that co-axial movements use less, with the two figures

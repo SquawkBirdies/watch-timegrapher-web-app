@@ -61,7 +61,11 @@ export class WaveformView {
       ctx.moveTo(px, PAD.top);
       ctx.lineTo(px, height - PAD.bottom);
       ctx.stroke();
-      ctx.fillText(ms === 0 ? 'beat' : `${ms > 0 ? '+' : '−'}${Math.abs(ms)} ms`, px, height - PAD.bottom + 6);
+      // Labels at the edges are kept inside the canvas, as the trace's are: a window widened to
+      // hold the bars puts its outermost marks there.
+      const label = ms === 0 ? 'beat' : `${ms > 0 ? '+' : '−'}${Math.abs(ms)} ms`;
+      const half = ctx.measureText(label).width / 2;
+      ctx.fillText(label, Math.min(width - half - 1, Math.max(half + 1, px)), height - PAD.bottom + 6);
     }
     const wave = this.wave;
     if (!wave) {
