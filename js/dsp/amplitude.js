@@ -658,29 +658,34 @@ export function escapementOf(ratio, liftMs) {
 
 /**
  * How much later than midway between the ticks' timestamps the tocks' fall, in milliseconds:
- * one line is fitted through both types' timestamps against beat number, and the gap is the
- * median of the tocks' distances from it less the ticks'.
+ * two lines of one slope are fitted against beat number, one through each type's timestamps,
+ * and the gap is the median of the tocks' distances from that slope less the ticks'.
+ *
+ * Until 2 December 2026 a single line was fitted through both types together, as the prototype
+ * does. The gap between the types tilts such a line whenever the two are not spread alike over
+ * the stretch, as when one type is timed confidently in only part of it, and the gap then read
+ * too small: 2.04 ms for a true 2.50 with one type in only the last 30 s of 60. Neither the
+ * resamples nor the placement check could see it, since every draw and the trend lean the same
+ * way. A slope that each type gives about its own mean does not lean.
  * @param {[ArrayLike<number>, ArrayLike<number>]} t each type's timestamps in seconds
  * @param {[ArrayLike<number>, ArrayLike<number>]} n and their beat numbers
- * @returns {{gapMs: number, slope: number}} the gap, and the line's slope in seconds a beat
+ * @returns {{gapMs: number, slope: number}} the gap, and the lines' slope in seconds a beat
  */
 export function timestampGap(t, n) {
-  let count = 0;
-  let nMean = 0;
-  let tMean = 0;
-  for (const j of [0, 1]) {
-    for (let i = 0; i < t[j].length; i++) {
-      nMean += n[j][i];
-      tMean += t[j][i];
-      count++;
-    }
-  }
-  nMean /= count;
-  tMean /= count;
   let snn = 0;
   let snt = 0;
   for (const j of [0, 1]) {
-    for (let i = 0; i < t[j].length; i++) {
+    const count = t[j].length;
+    if (count === 0) continue;
+    let nMean = 0;
+    let tMean = 0;
+    for (let i = 0; i < count; i++) {
+      nMean += n[j][i];
+      tMean += t[j][i];
+    }
+    nMean /= count;
+    tMean /= count;
+    for (let i = 0; i < count; i++) {
       snn += (n[j][i] - nMean) * (n[j][i] - nMean);
       snt += (n[j][i] - nMean) * (t[j][i] - tMean);
     }

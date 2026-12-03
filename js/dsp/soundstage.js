@@ -141,8 +141,8 @@ const GIVE_UP_SECONDS = 5;
 /**
  * Why the stage shows no number: `waiting` while the lock is too young to have enough beats, or
  * while its first reading is being worked out; `changed` the same after the stretch of beats
- * has started again because the watch changed (js/dsp/steps.js); otherwise why there is no
- * reading, or why the reading is held back.
+ * has started again because the watch changed (js/dsp/steps.js) or its timestamps jumped
+ * (js/dsp/jumps.js); otherwise why there is no reading, or why the reading is held back.
  * @typedef {'waiting'|'changed'|NoReading|Held} StageWhy
  */
 
@@ -227,6 +227,11 @@ const GIVE_UP_SECONDS = 5;
  * @property {number} longestStepSeconds longest single step of a reading
  */
 
+/**
+ * Stage 10 in real time for one pipeline: it keeps the envelopes, starts a reading of the sounds
+ * inside the beats when one is due, takes it a few steps further at each audio block, and
+ * reports what may be shown. The top of this file describes how it works.
+ */
 export class SoundStage {
   /**
    * @param {import('./filterbank.js').FilterBank} bank the pipeline's filter bank
@@ -412,10 +417,11 @@ export class SoundStage {
   }
 
   /**
-   * The watch changed: start the stretch of beats again from where it changed, as at a new
-   * lock, so that no reading mixes beats from before the change with beats from after it. The
-   * calls on the escapement stand: an adjustment changes the watch's rate or beat error, not
-   * its escapement.
+   * The watch changed, or the timestamps of its beats jumped to another of the beat's sounds
+   * (js/dsp/jumps.js): start the stretch of beats again from there, as at a new lock, so that
+   * no reading mixes beats from before with beats from after. The calls on the escapement
+   * stand: an adjustment changes the watch's rate or beat error, not its escapement, and a
+   * jump changes nothing of the watch.
    * @param {number} since cleaned position of the first beat after the change
    */
   restart(since) {
@@ -517,6 +523,10 @@ export class SoundStage {
       this.nextAt = now + Math.round(LOOK_EVERY_SECONDS * this.fe);
       return;
     }
+    // The beats are there: from here until the reading is done the stage is waiting for it,
+    // whatever it said while it had too few. Until 2 December 2026 a stage that had given up
+    // went on saying `few-beats` through the seconds its first reading took.
+    this.idle = this.restarted ? 'changed' : 'waiting';
     const series = types.map((list) => ({
       K: 1,
       t: Float64Array.from(list, (b) => this.toSeconds(b.p)),

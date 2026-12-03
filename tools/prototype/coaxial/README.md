@@ -3,15 +3,29 @@
 A prototype, written on 16 November 2026. It is not part of the app and changes nothing the app
 shows. The investigation behind it is written up in a separate Claude Doc kept by the owner.
 
-Milestone 8 ports it into the app step by step. Since 26 November `js/dsp/sounds.js` and
-`js/dsp/amplitude.js` hold its readings, its lining up, its resamples and its gates, checked
-against it draw by draw on envelopes made as the app makes them (`--app`); the app's README gives
-the numbers. `js/dsp/soundstage.js` runs them in the app's real-time pipeline, where the app
-stores each beat type's beats side by side and averages lined-up beats in one pass, with the same
-numbers. The app's filter bank cuts its top band to fit at 44.1 kHz as this prototype does, but
-only when at least half of the band is left, where `fitted_bands` here keeps any part of one. The
-check with the beats on the trend of their timestamps, the naming of the beats and the slow
-filter for the amplitude over time are still only here.
+Milestone 8 ported it into the app step by step, and was completed on 2 December 2026. Since
+26 November `js/dsp/sounds.js` and `js/dsp/amplitude.js` hold its readings, its lining up, its
+resamples and its gates, checked against it draw by draw on envelopes made as the app makes them
+(`--app`); the app's README gives the numbers. `js/dsp/soundstage.js` runs them in the app's
+real-time pipeline, where the app stores each beat type's beats side by side and averages
+lined-up beats in one pass, with the same numbers. The check with the beats on the trend of their
+timestamps is in `js/dsp/amplitude.js` as well (`trendBeats`), the naming of the beats in
+`js/dsp/names.js`, and `track.py`'s slow filter for the amplitude over time in
+`js/dsp/amplitude-tracker.js`. Nothing of the method is only here any more.
+
+The app differs from this prototype in four places:
+
+- It reads the envelopes its filter bank makes in real time, causal and at 12 kHz, which `--app`
+  makes here. Without `--app` the prototype reads zero-phase envelopes at the audio's own rate.
+- It reads the last 60 s of beats, or 45 s at the highest sensitivity, where the prototype reads
+  the whole recording.
+- Its filter bank cuts its top band to fit at 44.1 kHz as this prototype does, but only when at
+  least half of the band is left, where `fitted_bands` here keeps any part of one.
+- Since 2 December 2026 it reads the gap between the two beat types' timestamps from two lines
+  of one slope, one through each type's timestamps (`timestampGap`). `measure` here still fits
+  one line through both types, which reads the gap short when one type is timed in only part of
+  the stretch: 2.04 ms for a true 2.50 with one type in the last 30 s of 60. On the Omega's
+  Safari capture, whose types are spread alike, the two ways differ by 0.005 ms.
 
 ## The idea
 

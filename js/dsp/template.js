@@ -10,11 +10,14 @@ import { medianInPlace } from './mathutil.js';
  * @param {ArrayLike<number>} [shifts] optional time shift of each cycle, in samples
  * @param {number} [length] number of leading samples of each row to use
  * @param {0|1} [parity] use only even-numbered (0) or odd-numbered (1) cycles
- * @returns {Float32Array[]} one template per row, `Math.round(period)` samples long
+ * @returns {Float32Array[]} one template per row, `Math.round(period)` samples long; all zero
+ *   when the rows hold fewer than two periods, which leave no whole cycle to fold
  */
 export function buildTemplate(rows, period, shifts, length = rows[0].length, parity) {
   const nb = Math.round(period);
-  const ncyc = Math.floor(length / period) - 1;
+  // Until 2 December 2026 less than one period of audio asked for an array of negative length,
+  // which is an error, and less than two gave a template that was not a number anywhere.
+  const ncyc = Math.max(0, Math.floor(length / period) - 1);
   const matrix = new Float32Array(ncyc * nb);
   const column = new Float64Array(ncyc);
   /** @type {Float32Array[]} */
@@ -32,9 +35,11 @@ export function buildTemplate(rows, period, shifts, length = rows[0].length, par
       used++;
     }
     const t = new Float32Array(nb);
-    for (let g = 0; g < nb; g++) {
-      for (let k = 0; k < used; k++) column[k] = matrix[k * nb + g];
-      t[g] = medianInPlace(column, used);
+    if (used > 0) {
+      for (let g = 0; g < nb; g++) {
+        for (let k = 0; k < used; k++) column[k] = matrix[k * nb + g];
+        t[g] = medianInPlace(column, used);
+      }
     }
     template.push(t);
   }

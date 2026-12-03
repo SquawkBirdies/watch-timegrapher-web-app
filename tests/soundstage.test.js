@@ -265,6 +265,26 @@ test('only beats heard since the lock appeared are read, unless the stage is tol
   assert.ok(whys.filter((x) => x.t > FIRST_READING_SECONDS + 6.5).every((x) => x.why === 'few-beats'));
 });
 
+test('while its first reading is being worked out the stage says it is waiting, also when it had given up waiting for beats before they came', () => {
+  // A stage with a clock that jumps a second at every look, so that a reading gets one step
+  // in the block it starts in and is still in progress after it.
+  let clock = 0;
+  const stage = new SoundStage(bankOf(6), 0, 50, { clock: () => (clock += 1000) });
+  stage.reset(0);
+  stage.append(Array.from({ length: 6 }, () => new Float32Array(30 * fe).fill(1)));
+  const period = (2 * 3600 * fe) / 28800;
+  // A lock 29 s old without a confident beat is no longer waiting for them.
+  stage.step(29 * fe, BLOCK / fe, () => ({ beats: [], bph: 28800, period }));
+  assert.equal(stage.report(false, false).amplitudeWhy, 'few-beats');
+  // A third of a second on, when the stage looks again, 25 s of beats are there. Until
+  // 2 December 2026 it went on saying `few-beats` for the seconds the reading took.
+  const beats = Array.from({ length: 200 }, (_, k) => ({ n: k, p: 3.5 * fe + (k * period) / 2, type: /** @type {0|1} */ (k % 2) }));
+  stage.step(29 * fe + 8 * BLOCK, BLOCK / fe, () => ({ beats, bph: 28800, period }));
+  assert.ok(stage.job !== null && stage.reading === null, 'a reading in progress');
+  const report = stage.report(false, false);
+  assert.deepEqual([report.amplitudeWhy, report.beatErrorWhy, report.track.why], ['waiting', 'waiting', 'waiting']);
+});
+
 test('a lost lock, timestamps that average several cycles and a new lift angle each blank what was read; a new lift angle is read at once', () => {
   const w = madeUpWatch({ seconds: 44, seed: 24 });
   /** @type {Record<string, SoundsReport>} */

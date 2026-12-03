@@ -468,7 +468,8 @@ export function whyWords(why) {
     case 'one-block':
       return `needs ${AMPLITUDE_BEATS_SECONDS} s of beats`;
     case 'changed':
-      // The stretch of beats started again because the beat error stepped (js/dsp/steps.js).
+      // The stretch of beats started again because the beat error stepped (js/dsp/steps.js) or
+      // the timestamps jumped to another of the beat's sounds (js/dsp/jumps.js).
       return 'changed: reading again';
     case 'averaged':
       return 'beats too faint';

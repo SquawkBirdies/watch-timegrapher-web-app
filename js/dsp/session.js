@@ -14,6 +14,9 @@ import { synthesizeWatch } from '../audio/simulator.js';
  *   stage 10's readings, the sounds inside each beat; null when that stage is not running
  */
 
+/**
+ * One measuring session: a pipeline, and the computing time it has taken for the audio given.
+ */
 export class Session {
   /**
    * @param {number} sampleRate

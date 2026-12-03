@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 
 import { madeUpWatch } from './helpers/envelopes.js';
 import { seededRandom } from '../js/audio/simulator.js';
-import { seededRandom as fromMathutil, chiSquaredQuantile, chiSquaredBelow } from '../js/dsp/mathutil.js';
+import { seededRandom as fromMathutil, chiSquaredQuantile, chiSquaredBelow, median } from '../js/dsp/mathutil.js';
 import {
   stackBeats, stretchMs, samplesBefore, toColumns, shiftedColumns, shiftedBandMeans, bandMeans, energyWeights, mixBands, smooth, findPeaks, findSounds,
   smoothForMatching, shiftOf,
@@ -435,15 +435,36 @@ function regularBeats(count, gapMs, K = 1) {
   }));
 }
 
-test('the gap between the timestamps is the tocks\' distance from one line through both, by medians', () => {
+test('the gap between the timestamps is how far the tocks\' line lies from the ticks\', the two of one slope, by medians', () => {
   const beats = regularBeats(40, 0.4);
-  // Two stray tocks, 3 ms late and 2 ms early, tilt the line a little, but a median does not
+  // Two stray tocks, 3 ms late and 2 ms early, tilt the lines a little, but a median does not
   // follow them: a mean of the 40 tocks would read 0.025 ms more.
   beats[1].t[5] += 0.003;
   beats[1].t[30] -= 0.002;
   const { gapMs, slope } = timestampGap([beats[0].t, beats[1].t], [beats[0].n, beats[1].n]);
   assert.ok(Math.abs(gapMs - 0.4) < 0.005, `gap ${gapMs}`);
   assert.ok(Math.abs(slope - 0.125) < 1e-5, `slope ${slope}`);
+});
+
+test('the gap is read right when one beat type is timed in only part of the stretch, where one line through both types read it short', () => {
+  // A minute of ticks, and tocks 2.5 ms late that were timed confidently only in its second
+  // half: a co-axial's timestamps lie that far apart, on different sounds of its two beats.
+  const beats = regularBeats(240, 2.5);
+  const t = /** @type {[Float64Array, Float64Array]} */ ([beats[0].t, beats[1].t.subarray(120)]);
+  const n = /** @type {[Float64Array, Float64Array]} */ ([beats[0].n, beats[1].n.subarray(120)]);
+  const { gapMs, slope } = timestampGap(t, n);
+  assert.ok(Math.abs(gapMs - 2.5) < 1e-6, `gap ${gapMs}`);
+  assert.ok(Math.abs(slope - 0.125) < 1e-9, `slope ${slope}`);
+  // As it was until 2 December 2026, and as the prototype does it: one line through all the
+  // timestamps. The late tocks at one end tilt it, and the gap read from it is 0.46 ms short,
+  // which neither the resamples nor the placement check can see.
+  const all = [0, 1].flatMap((j) => Array.from(t[j], (v, i) => ({ t: v, n: n[j][i], j })));
+  const nMean = all.reduce((sum, b) => sum + b.n, 0) / all.length;
+  const tMean = all.reduce((sum, b) => sum + b.t, 0) / all.length;
+  const one = all.reduce((sum, b) => sum + (b.n - nMean) * (b.t - tMean), 0) / all.reduce((sum, b) => sum + (b.n - nMean) ** 2, 0);
+  const level = (/** @type {number} */ j) => median(all.filter((b) => b.j === j).map((b) => b.t - one * b.n));
+  const short = (level(1) - level(0)) * 1e3;
+  assert.ok(short < 2.2, `one line reads ${short.toFixed(3)} ms`);
 });
 
 test('there is no reading from fewer than 10 confident timestamps of a beat type, or from timestamps that average several cycles', () => {

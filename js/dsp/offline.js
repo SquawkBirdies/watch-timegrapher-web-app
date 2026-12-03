@@ -71,6 +71,9 @@ export function analyze(channels, sampleRate, options = {}) {
   const from = Math.max(0, Math.round(startSeconds * sampleRate));
   const to = Math.min(channels[0].length, endSeconds === undefined ? Infinity : Math.round(endSeconds * sampleRate));
   const audio = channels.map((c) => Float32Array.from(/** @type {any} */ (c).subarray ? /** @type {any} */ (c).subarray(from, to) : Array.prototype.slice.call(c, from, to)));
+  // A sample that is NaN or infinite is taken as silence, as the real-time pipeline takes it:
+  // the band filters would carry it through the rest of the recording.
+  for (const a of audio) for (let i = 0; i < a.length; i++) if (a[i] - a[i] !== 0) a[i] = 0;
 
   // Stages 2 and 3.
   const bank = new FilterBank(sampleRate, audio.length, bands ? { bands } : {});
