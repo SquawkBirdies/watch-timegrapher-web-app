@@ -75,8 +75,12 @@ export class AmplitudeTracker {
     this.variance = 0;
     /** @type {number|null} middle of the latest block taken, in seconds */
     this.lastMid = null;
-    /** @type {LiftBlock[]} measured blocks left out since the last one used */
-    this.leftOut = [];
+    /**
+     * The latest measured block the gate left out, since the last one used: the next block is
+     * compared with it alone, so no older one is kept.
+     * @type {LiftBlock|null}
+     */
+    this.leftOut = null;
     /** Times the filter started again from two blocks left out, for the tests and the diagnostics. */
     this.restarts = 0;
     /** Measured blocks left out by the gate. */
@@ -88,7 +92,7 @@ export class AmplitudeTracker {
     this.state = null;
     this.variance = 0;
     this.lastMid = null;
-    this.leftOut = [];
+    this.leftOut = null;
   }
 
   /**
@@ -116,17 +120,19 @@ export class AmplitudeTracker {
         const gain = this.variance / (this.variance + r);
         this.state += gain * (b.ms - this.state);
         this.variance *= 1 - gain;
-        this.leftOut = [];
+        this.leftOut = null;
       } else {
-        this.leftOut.push(b);
-        const [x, y] = this.leftOut.slice(-2);
-        if (y && x.ms !== null && x.sd !== null && y.ms !== null && y.sd !== null && Math.abs(x.ms - y.ms) <= GATE * Math.hypot(x.sd, y.sd)) {
-          const w = [1 / x.sd ** 2, 1 / y.sd ** 2];
-          this.state = (w[0] * x.ms + w[1] * y.ms) / (w[0] + w[1]);
+        // Two blocks running that the gate leaves out and that agree start the filter again
+        // from them: a sudden change is believed once it is seen twice.
+        const x = this.leftOut;
+        if (x && x.ms !== null && x.sd !== null && Math.abs(x.ms - b.ms) <= GATE * Math.hypot(x.sd, b.sd)) {
+          const w = [1 / x.sd ** 2, 1 / b.sd ** 2];
+          this.state = (w[0] * x.ms + w[1] * b.ms) / (w[0] + w[1]);
           this.variance = 1 / (w[0] + w[1]);
-          this.leftOut = [];
+          this.leftOut = null;
           this.restarts++;
         } else {
+          this.leftOut = b;
           this.gated++;
         }
       }

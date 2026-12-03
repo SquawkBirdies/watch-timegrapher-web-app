@@ -257,7 +257,7 @@ function unequalLift(ratio) {
  */
 const leverAsBefore = (name, make) => simulated({ name: `${name}, as before`, group: name, liftAngle: 50, make, reading: { unequalLift: false } });
 
-test('a simulated lever whose tick takes 25% longer from unlock to drop than its tock, with a sound 3 ms after each drop, is read from its drops; as before, the tock was timed to the sound after its drop and read 42 degrees low', () => {
+test('a simulated lever whose tick takes 25% longer from unlock to drop than its tock, with a sound 3 ms after each drop, is read from its drops; as before, the tock was timed to the sound after its drop and shown 42 degrees low', () => {
   const make = () => leverWatch({ amplitude: 260, seed: 1, ...unequalLift(1.25), sounds: leverSounds({ afterDrop: { delayMs: 3, db: 18 } }) });
   const run = lever('lever 25% unequal', make);
   assertReadsTruth(run, LEVER);
@@ -270,6 +270,12 @@ test('a simulated lever whose tick takes 25% longer from unlock to drop than its
   assert.ok(Math.abs(s.liftMs[0] - run.liftMs[0]) < 0.05 && Math.abs(s.liftMs[1] - run.liftMs[1] - 3) < 0.1, `unlock to lock ${s.liftMs}, truly ${run.liftMs}`);
   assert.ok(Math.abs(s.amplitude - run.meanAmplitude + 42) < 2, `amplitude ${s.amplitude.toFixed(1)}, truly ${run.meanAmplitude.toFixed(1)}`);
   assert.ok(Math.abs(s.unlockGapMs - run.unlockGapMs) < 0.03);
+  // The placement check pairs the beats placed on their trend by the same rules, so it took the
+  // same sounds and could not see the fault. Until 3 December 2026 it paired them by the new
+  // rules, read 260 degrees there and held the amplitude back, which the code before 1 December
+  // never did.
+  assert.ok(s.placement && s.placement.amplitude !== null && Math.abs(s.placement.amplitude - s.amplitude) < 0.5, `the second reading ${s.placement?.amplitude}`);
+  assert.deepEqual([s.showBeatError, s.showAmplitude], [true, true]);
 });
 
 test('a simulated lever 35% unequal, beyond what its drops may differ by, gives no reading rather than one timed to the sound after a drop', () => {
@@ -281,7 +287,7 @@ test('a simulated lever 35% unequal, beyond what its drops may differ by, gives 
   assert.ok(s.amplitude !== null && Math.abs(s.amplitude - run.meanAmplitude + 42) < 2, `as before, amplitude ${s.amplitude}`);
 });
 
-test('a simulated lever at 18,000 vph and 200 degrees whose tock\'s unlock is lost gives no reading; as before, the tock was timed from its impulse and read 16 degrees high and 2.4 ms out of beat', () => {
+test('a simulated lever at 18,000 vph and 200 degrees whose tock\'s unlock is lost gives no reading; as before, the tock was timed from its impulse and shown 16 degrees high and 2.4 ms out of beat', () => {
   // A fourth sound 4.5 ms after the unlock lies between the impulse and the drop, so the check
   // for nothing between does not see the loss. Timed from the impulse, the tock lies 1.18 from
   // the tick, just within the ratio.
@@ -295,6 +301,9 @@ test('a simulated lever at 18,000 vph and 200 degrees whose tock\'s unlock is lo
   assert.ok(s.amplitude !== null && s.beatErrorMs !== null);
   assert.ok(Math.abs(s.amplitude - run.meanAmplitude - 16) < 2, `as before, amplitude ${s.amplitude.toFixed(1)}, truly ${run.meanAmplitude.toFixed(1)}`);
   assert.ok(Math.abs(s.beatErrorMs - 2.4) < 0.1, `as before, beat error ${s.beatErrorMs.toFixed(3)}`);
+  // The placement check, pairing by the same rules, agrees; until 3 December 2026 its rules
+  // refused the pair and held both readings back.
+  assert.deepEqual([s.showBeatError, s.showAmplitude], [true, true]);
 });
 
 test('the cost: a simulated lever 25% unequal at 200 degrees, whose tock\'s unlock lies where its tick\'s impulse does, gives no reading, where before it gave a wrong one or none', () => {

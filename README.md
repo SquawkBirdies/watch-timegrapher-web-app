@@ -160,7 +160,10 @@ How a reading is made and judged:
   took it too. And when a beat's first sound lies within 0.3 ms of a sound that the other beat has
   between its unlock and its lock, both timed back from their locks, it is most likely that beat's
   impulse, its unlock lost, and there is no reading. The words for both are "sounds not found".
-  `{ sounds: { unequalLift: false } }` pairs as before.
+  `{ sounds: { unequalLift: false } }` pairs as before, in the placement check's second reading
+  too since 3 December. Until then that reading kept the new rules, so the switch held back
+  readings that the code before 1 December showed: levers 25% and 35% unequal, 42° low, and one
+  with its tock's unlock lost, 16° high and 2.4 ms out of beat.
 - **The believable times.** The mean of the two beats' times from unlock to lock, which the
   amplitude comes from, must lie where a balance swinging 150° to 330° would put it at the lift
   angle set, and each beat within 10% beyond that, so that a lined-up sound that has moved too far
