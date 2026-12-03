@@ -9,6 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { synthesizeWatch } from '../js/audio/simulator.js';
 import { Measurement } from '../js/ui/model.js';
@@ -27,6 +28,9 @@ import {
   soundsWaiting,
   cleanLog,
   isUncertain,
+  describeRecordings,
+  recordedPositions,
+  recordingName,
 } from '../js/ui/positions.js';
 import { POSITION_ICONS } from '../js/ui/position-icons.js';
 import { clean, DEFAULTS, loadLog } from '../js/store.js';
@@ -368,6 +372,69 @@ test('the line under the log says what to do next', () => {
   assert.equal(positionStep({ ...base, saved: 'dialUp' }), 'Saved Dial up. Place the watch dial down, then press Start.');
   assert.equal(positionStep({ ...base, saved: 'crownRight', target: null }), 'Saved Crown right. All six positions are saved.');
   assert.match(positionStep({ ...base, target: null }), /^All six positions are saved\. Tap one/);
+});
+
+test('a position\'s recording is named by position and time, and counts only for the reading it was made with', () => {
+  // A local time, so that the name does not depend on the computer's time zone.
+  const at = new Date(2026, 11, 3, 14, 30, 5).toISOString();
+  assert.equal(recordingName('dialUp', at), 'timegrapher-dial-up-20261203-143005.wav');
+  assert.equal(recordingName('crownRight', at), 'timegrapher-crown-right-20261203-143005.wav');
+  const later = new Date(2026, 11, 3, 14, 31, 0).toISOString();
+  let log = withReading(emptyLog(), 'dialUp', reading(2, 0.1, 0.3, { savedAt: at }));
+  log = withReading(log, 'crownUp', reading(-1, 0.1, 0.3, { savedAt: at }));
+  /** @type {Partial<Record<PositionId, import('../js/ui/positions.js').HeldRecording>>} */
+  const held = { crownUp: { savedAt: at, seconds: 30, bytes: 5.76e6 }, dialUp: { savedAt: at, seconds: 40, bytes: 7.68e6 } };
+  assert.deepEqual(recordedPositions(log, held), ['dialUp', 'crownUp'], 'in the order of the positions');
+  // Measured again, from the simulator: the old recording no longer belongs to the row.
+  const again = withReading(log, 'dialUp', reading(2.2, 0.1, 0.3, { savedAt: later, source: 'Simulator' }));
+  assert.deepEqual(recordedPositions(again, held), ['crownUp']);
+  assert.deepEqual(recordedPositions(emptyLog(), held), [], 'a new log has none');
+});
+
+test('the recordings line says what would be saved, and why a saved position has no recording', () => {
+  const at = '2026-12-03T22:30:05.000Z';
+  const none = describeRecordings(emptyLog(), {});
+  assert.equal(none.count, 0);
+  assert.equal(none.label, 'Save the recordings');
+  assert.match(none.info, /^Each position measured with the microphone keeps its recording, to save as a WAV file, until the page is reloaded\.$/);
+  // The page says the same before its first drawing.
+  assert.ok(readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes(`id="recordings-info">${none.info}</p>`));
+
+  /** @type {import('../js/ui/positions.js').PositionLog} */
+  let log = emptyLog();
+  /** @type {Partial<Record<PositionId, import('../js/ui/positions.js').HeldRecording>>} */
+  const held = {};
+  for (const { id } of POSITIONS) {
+    log = withReading(log, id, reading(1, 0.1, 0.3, { savedAt: at }));
+    held[id] = { savedAt: at, seconds: 35, bytes: 35 * 48000 * 4 + 58 };
+  }
+  const six = describeRecordings(log, held);
+  assert.equal(six.count, 6);
+  assert.equal(six.label, 'Save 6 recordings');
+  assert.equal(six.info, '6 WAV files, 3 min 30 s in all (40 MB), which you can replay under Your file. Kept until the page is reloaded.');
+
+  // After a reload nothing is held: the log stays and says where its recordings went.
+  const reloaded = describeRecordings(log, {});
+  assert.equal(reloaded.count, 0);
+  assert.equal(reloaded.label, 'Save the recordings');
+  assert.equal(reloaded.info, 'The recordings are gone: they are kept only until the page is reloaded.');
+
+  // One held, one lost, two measured from other sources.
+  let mixed = withReading(emptyLog(), 'dialUp', reading(1, 0.1, 0.3, { savedAt: at }));
+  mixed = withReading(mixed, 'dialDown', reading(1, 0.1, 0.3, { savedAt: at }));
+  mixed = withReading(mixed, 'crownUp', reading(1, 0.1, 0.3, { savedAt: at, source: 'Simulator' }));
+  mixed = withReading(mixed, 'crownLeft', reading(1, 0.1, 0.3, { savedAt: at, source: 'Omega 3861' }));
+  const one = describeRecordings(mixed, { dialUp: { savedAt: at, seconds: 48.2, bytes: 9.3e6 } });
+  assert.equal(one.count, 1);
+  assert.equal(one.label, 'Save the recording');
+  assert.equal(
+    one.info,
+    'One WAV file, 48 s (9 MB), which you can replay under Your file. Kept until the page is reloaded. ' +
+      'No recording of dial down: recordings are kept only until the page is reloaded. ' +
+      'No recording of crown up or crown left, which were not measured with the microphone.',
+  );
+  const others = describeRecordings(withReading(emptyLog(), 'crownUp', reading(1, 0.1, 0.3, { source: 'Simulator' })), {});
+  assert.equal(others.info, 'No recording of crown up, which was not measured with the microphone.');
 });
 
 test('the log comes back from storage as it was saved, and anything invalid in it is dropped', () => {

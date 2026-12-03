@@ -4,18 +4,20 @@ A mechanical watch timegrapher that runs in a phone's web browser and listens th
 microphone. It measures rate (seconds per day), beat error (milliseconds) and, as an experimental
 reading, amplitude (degrees), and draws a real-time trace.
 
-**Status: milestone 8 of 9, completed on 2 December 2026.** The timegrapher listens to the phone's
-microphone. It can also be driven by a simulated watch, a Swiss lever or a co-axial, by two demo
-recordings or by a recording of your own. It measures continuously, or saves a reading for each of
-the six positions a watch is checked in. Milestone 8, amplitude and a beat error measured from the
-unlock, is completed: its six steps are in the code, and on 2 December its check passed on
-Lawrence's iPhone. Since the fourth, the screen shows both, for Swiss-lever and co-axial escapements
-alike, each with its uncertainty or with a dash and the reason; both first appear 15 s or more after
-the lock, and both start again when the beat error steps, as after an adjustment, at a sensitivity
-set in Settings. Since the fifth, the amplitude is followed over time in 10 s blocks by a slow
-filter, and the beat error still rests on up to a minute of beats. Since the sixth, the app tells a
-co-axial from a Swiss lever by the sounds inside the beats and asks whether to switch when they
-disagree with the setting. Neither reading has been compared with a timing machine.
+**Status: milestone 9 of 9, history, export and release, in progress since 3 December 2026;
+milestone 8 completed on 2 December.** Milestone 9's first step keeps each position's recording in
+the six-position log, to save as WAV files (see [Six positions](#six-positions)). The timegrapher
+listens to the phone's microphone. It can also be driven by a simulated watch, a Swiss lever or a
+co-axial, by two demo recordings or by a recording of your own. It measures continuously, or saves a
+reading for each of the six positions a watch is checked in. Milestone 8, amplitude and a beat error
+measured from the unlock, is completed: its six steps are in the code, and on 2 December its check
+passed on Lawrence's iPhone. Since the fourth, the screen shows both, for Swiss-lever and co-axial
+escapements alike, each with its uncertainty or with a dash and the reason; both first appear 15 s
+or more after the lock, and both start again when the beat error steps, as after an adjustment, at a
+sensitivity set in Settings. Since the fifth, the amplitude is followed over time in 10 s blocks by
+a slow filter, and the beat error still rests on up to a minute of beats. Since the sixth, the app
+tells a co-axial from a Swiss lever by the sounds inside the beats and asks whether to switch when
+they disagree with the setting. Neither reading has been compared with a timing machine.
 
 Tested in Safari on an iPhone 17 Pro Max with iOS 27.2 (the audio diagnostic in milestone 4, the
 timegrapher replaying its three demo recordings of the time, all made with Voice Memos, in milestone
@@ -943,7 +945,9 @@ request, it widens in 4 ms steps to hold both bars whole, up to 0.4 of a beat ei
 staying in the middle; until then a bar's end beyond 12 ms was cut off. His Mitoma, at 18,000 vph,
 showed bars of 12.57 and 13.65 ms running off the left edge; replayed from its five-minute capture
 in Chrome, it now shows 20 ms either side and both bars whole (13.18 and 14.19 ms at the end), as
-did every one of the 43 averaged beats with bars in that capture, read in Node at 52° of lift.
+did every one of the 43 averaged beats with bars in that capture, read in Node at 52° of lift. On
+his iPhone on 3 December the Mitoma's capture, replayed, showed both bars whole at 20 ms either
+side, and the Omega demo kept the usual 12 ms.
 
 **A co-axial with a Swiss lever's lift angle.** While the escapement is co-axial and the lift angle
 is above 40°, a note under the readings says that co-axial movements use less, with the two figures
@@ -1693,7 +1697,32 @@ says so; its beat error and its amplitude still count. No uncertainty is given f
 position's ± is statistical only, and a watch's 20 s readings can move by more than that (from −0.2
 to +1.6 s/day over the minute of the Omega's Safari capture, each ±0.09), so a combined figure would
 look more precise than it is. One log is kept at a time, on the device; "Start new log" clears it
-after asking. Exporting it is planned for a later version.
+after asking. A history of past logs and their export as a CSV file are milestone 9's next step.
+
+**Recordings.** Since 3 December (milestone 9), a position saved from the microphone keeps its
+recording: the audio the Microphone panel would save at that moment, from Start (or the last
+interruption) up to the length chosen there, the last minute unless changed. It is the same 32-bit
+float WAV file, made when the reading is saved. Under the summary, "Save 6 recordings" offers them
+all at once, through the share sheet where there is one (on the iPhone, Save to Files saves them
+together) or as a download each, named by position and the time the reading was saved:
+`timegrapher-dial-up-20261203-143005.wav`. The line under the button says how long and how large
+they are ("6 WAV files, 3 min 30 s in all (40 MB)"). The recordings are held in memory only, not
+stored on the device, so they are gone when the page is reloaded and the line then says so (decided
+on 26 November: the device keeps only settings and logs). A position measured again replaces its
+recording, or drops it when measured from another source, and the line names the positions without
+one and why: measured from the simulator or a recording, which has no microphone recording, or
+saved before a reload. "Start new log" drops the recordings with the log, and its question says so
+while any are held.
+
+Checked in Chrome on a computer at phone size, with the ETA recording played in as a simulated
+microphone: five positions saved from the microphone and one from the simulator gave "Save 5
+recordings", with "5 WAV files, 3 min 25 s in all (36 MB) … No recording of crown left, which was
+not measured with the microphone." Chrome on Linux has no share sheet for files, so the button
+downloaded five files, each a 32-bit float WAV of one channel at the 44.1 kHz Chrome delivers, 28.5
+to 60.0 s long. Dial up's, replayed under Your file, read +6.9 ± 0.1 s/day over 20 s, as its row
+did. After a reload the log stayed and the line said "The recordings are gone: they are kept only
+until the page is reloaded.", the button disabled. With the share sheet stood in for, one tap handed
+it every file while the tap still counted as the user's. Not yet checked on the iPhone.
 
 Since milestone 8's fourth step (26 November) the beat error is the one measured from the unlocks,
 for either escapement, and each row also keeps the amplitude, both with their scatter and the lift
@@ -1766,6 +1795,14 @@ Known limits of the six-position log:
   since.
 - A watch's rate also changes with its state of wind and over time, so readings taken minutes
   apart differ for that reason too.
+- The recordings take memory while they are held: about 11.5 MB a minute at 48 kHz, so six of a
+  minute each hold about 69 MB, and six of 5 minutes, with "Keep for saving" at 5 minutes, about
+  345 MB, which the iPhone may not allow a page.
+- A recording holds at most the length kept in the Microphone panel, counted back from Save. A
+  replay must lock again, about 8 s, before its window begins, so with a 40 or 60 s window, or a
+  faint watch whose window lengthens, keep 2 minutes or more for its replay to read the same window.
+- On a computer without a share sheet for files the recordings come as separate downloads, which
+  the browser may first ask to allow.
 
 ## Hosting
 
@@ -1824,7 +1861,11 @@ of that run; a demo never changes the stored setting. A demo also plays only the
 its capture, as the microphone gives it to the app. The second channel is silent: it changes no
 reading, and playing it nearly doubled the pipeline's computing (in Node, without the stage, about
 10% of real time against 5% for the Omega's capture, and 13% against 7% for the ETA's). Both were
-decided on 26 November. Two limits follow from the captures' lengths:
+decided on 26 November. A demo is downloaded when it is first started, and its progress shows once,
+in the dock under its name ("Downloading 2.8 of 23.0 MB"); meanwhile the rate and amplitude graph,
+the trace and the averaged beat say "Waiting for download", and the Signal card "Downloading the
+recording. Measuring starts once it has arrived." (decided on 3 December; until then each graph
+repeated the progress). Two limits follow from the captures' lengths:
 
 - **The ETA's 30 s leave time for two readings.** A reading of the sounds inside the beats needs
   15 s of beats after the lock, which comes at 8 s: in Node the first comes 23.4 s in, 0.23 ms with
@@ -1942,7 +1983,7 @@ js/ui/rate-amplitude.js  the rate and the amplitude over the whole run
 js/ui/waveform.js      the averaged tick and tock, with a bar from each unlock to its lock
 js/ui/canvas.js        drawing helpers and chart colours
 js/ui/wake.js          keeps the screen on while measuring
-js/ui/save.js          hands a saved file to the share sheet or a download
+js/ui/save.js          hands saved files to the share sheet, or downloads them
 js/ui/theme.js         applies the theme chosen in the settings
 js/ui/positions.js     the six-position log: when a reading can be saved, what it keeps, and
                        the summary

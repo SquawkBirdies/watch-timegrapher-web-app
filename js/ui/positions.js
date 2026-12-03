@@ -5,6 +5,8 @@
 // the pipeline's readings.
 
 import { formatRate, formatMs, formatDuration, whyWords, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS } from './model.js';
+// Only its file naming, which touches nothing on the page.
+import { stampedName } from './save.js';
 
 /**
  * @typedef {'dialUp'|'dialDown'|'crownUp'|'crownDown'|'crownLeft'|'crownRight'} PositionId
@@ -414,6 +416,86 @@ export function positionStep(s) {
   const needed = Math.round(s.needed);
   if (!s.tracking) return `Listening. Once locked, the reading takes ${needed} s.`;
   return `Keep the watch still: ${Math.min(needed, Math.floor(s.covered))} of ${needed} s since the lock.`;
+}
+
+/**
+ * A position's recording as it is held in memory: the reading it belongs to, by the time that
+ * reading was saved, and its length and size. The audio itself is held beside it, in the page.
+ * Recordings are not stored on the device, so they are gone when the page is reloaded (decided on
+ * 26 November 2026: only settings and logs are stored).
+ * @typedef {Object} HeldRecording
+ * @property {string} savedAt `savedAt` of the reading it was recorded for
+ * @property {number} seconds length of the audio
+ * @property {number} bytes size of its WAV file
+ */
+
+/**
+ * The positions whose recording is held for the reading the log has now, in the usual order. A
+ * recording made for a reading that has since been replaced, or for another log, does not count.
+ * @param {PositionLog} log
+ * @param {Partial<Record<PositionId, HeldRecording>>} held
+ * @returns {PositionId[]}
+ */
+export function recordedPositions(log, held) {
+  return POSITIONS.map((p) => p.id).filter((id) => {
+    const reading = log.readings[id];
+    const recording = held[id];
+    return !!reading && !!recording && recording.savedAt === reading.savedAt;
+  });
+}
+
+/**
+ * The file name of a position's recording, with the position and the local date and time its
+ * reading was saved, such as timegrapher-dial-up-20261203-143005.wav.
+ * @param {PositionId} id
+ * @param {string} savedAt as an ISO 8601 time
+ * @returns {string}
+ */
+export function recordingName(id, savedAt) {
+  return stampedName(`timegrapher-${positionName(id).toLowerCase().replace(/ /g, '-')}`, 'wav', new Date(savedAt));
+}
+
+/**
+ * The button that saves the positions' recordings, and the line under it, which says what would
+ * be saved, and why a saved position has no recording.
+ * @param {PositionLog} log
+ * @param {Partial<Record<PositionId, HeldRecording>>} held
+ * @returns {{label: string, info: string, count: number}} `count` recordings would be saved
+ */
+export function describeRecordings(log, held) {
+  const saved = POSITIONS.map((p) => p.id).filter((id) => log.readings[id]);
+  const recorded = recordedPositions(log, held);
+  const count = recorded.length;
+  const label = count === 0 ? 'Save the recordings' : count === 1 ? 'Save the recording' : `Save ${count} recordings`;
+  if (saved.length === 0) {
+    return { label, count, info: 'Each position measured with the microphone keeps its recording, to save as a WAV file, until the page is reloaded.' };
+  }
+  /** @param {PositionId[]} ids */
+  const names = (ids) => {
+    const words = ids.map((id) => positionName(id).toLowerCase());
+    return words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}` : words[0];
+  };
+  const parts = [];
+  if (count) {
+    let seconds = 0;
+    let bytes = 0;
+    for (const id of recorded) {
+      const h = /** @type {HeldRecording} */ (held[id]);
+      seconds += h.seconds;
+      bytes += h.bytes;
+    }
+    const files = count === 1 ? 'One WAV file' : `${count} WAV files`;
+    parts.push(`${files}, ${formatDuration(seconds)}${count === 1 ? '' : ' in all'} (${Math.max(1, Math.round(bytes / 1e6))} MB), which you can replay under Your file. Kept until the page is reloaded.`);
+  }
+  const missing = saved.filter((id) => !recorded.includes(id));
+  // A position measured with the microphone whose recording is not held lost it when the page
+  // was reloaded (or was saved before recordings were kept, which comes to the same).
+  const lost = missing.filter((id) => /** @type {PositionReading} */ (log.readings[id]).source === 'Microphone');
+  const other = missing.filter((id) => !lost.includes(id));
+  if (lost.length && !count) parts.push('The recordings are gone: they are kept only until the page is reloaded.');
+  else if (lost.length) parts.push(`No recording of ${names(lost)}: recordings are kept only until the page is reloaded.`);
+  if (other.length) parts.push(`No recording of ${names(other)}, which ${other.length === 1 ? 'was' : 'were'} not measured with the microphone.`);
+  return { label, count, info: parts.join(' ') };
 }
 
 /**

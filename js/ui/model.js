@@ -743,6 +743,18 @@ export function escapementPrompt(readings, escapement, kept, watch = null) {
 }
 
 /**
+ * What the empty graphs say while the source is being made ready. A demo's download progress is
+ * shown once, in the dock under the demo's name; the three graphs only say what they wait for
+ * (decided on 3 December 2026 at Lawrence Fan's request; until then each repeated the progress).
+ * @param {string} loading as in `SourceState`; '' when nothing is being made ready
+ * @returns {string} '' when nothing is being made ready
+ */
+export function graphsWaiting(loading) {
+  if (!loading) return '';
+  return loading.startsWith('Downloading') ? 'Waiting for download' : loading;
+}
+
+/**
  * One line of advice under the signal meter.
  * @param {Measurement} m
  * @param {SourceState} source

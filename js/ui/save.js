@@ -7,24 +7,37 @@
  * @returns {Promise<'shared'|'downloaded'|'cancelled'>}
  */
 export async function offerFile(blob, name) {
-  const file = new File([blob], name, { type: blob.type });
+  return offerFiles([new File([blob], name, { type: blob.type })], name);
+}
+
+/**
+ * Several files at once: one share sheet holding them all (on the iPhone, Save to Files saves them
+ * together), otherwise a download each. Call it straight from a tap, with the files already made:
+ * the share sheet is only offered in answer to the user.
+ * @param {File[]} files
+ * @param {string} [title] for the share sheet
+ * @returns {Promise<'shared'|'downloaded'|'cancelled'>}
+ */
+export async function offerFiles(files, title) {
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: name });
+    if (navigator.canShare && navigator.canShare({ files })) {
+      await navigator.share(title ? { files, title } : { files });
       return 'shared';
     }
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') return 'cancelled';
-    // Sharing failed for another reason: fall back to a download.
+    // Sharing failed for another reason: fall back to downloads.
   }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  for (const file of files) {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
   return 'downloaded';
 }
 
