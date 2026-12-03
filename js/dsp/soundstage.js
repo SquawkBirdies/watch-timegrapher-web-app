@@ -18,7 +18,8 @@
 // Each reading also tells the escapement from the sounds (milestone 8 step 6, decided on
 // 2 December 2026): from a beat error fit to show, on a watch the pipeline does not find
 // running irregularly, the ratio of the two beats' times from impulse to lock calls it a
-// co-axial or a Swiss lever, or says nothing. A reading refused because its time from unlock to
+// co-axial or a Swiss lever, or says nothing; no co-axial when the two lifts lie more than 20%
+// apart. A reading refused because its time from unlock to
 // lock is not believable at the lift angle set, as a co-axial's is at a Swiss lever's 52°, is
 // read again at the other escapement's lift angle, only to be judged: that second reading is
 // never shown and feeds no filter. When AGREEING_CALLS calls in a row agree, and differ from the
@@ -672,7 +673,7 @@ export class SoundStage {
     // unlock was lost can put the impulse where the unlock is looked for and look like a
     // co-axial, as one of the ETA's did on 1 December.
     const shown = r.why === null && heldBack(r, irregular, halfway).beatError === null;
-    const call = shown && r.impulseRatio !== null ? escapementOf(r.impulseRatio) : null;
+    const call = shown && r.impulseRatio !== null && r.pair ? escapementOf(r.impulseRatio, r.pair.liftMs) : null;
     this.lastJudged = { call, ratio: r.impulseRatio, liftAngle: pending.liftAngle };
     this.judged++;
     if (call !== null) {

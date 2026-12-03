@@ -187,10 +187,18 @@ export const COAXIAL_RATIO = 1.4;
 /**
  * A reading whose ratio is at most this is a Swiss lever's. Between it and COAXIAL_RATIO nothing
  * is said: simulated levers built unequal on purpose, their lifts 17% or 25% apart or their
- * impulses 1.5 ms apart, gave 1.27 to 1.39. One 27% unequal at 290 degrees, its impulse a fixed
- * time after its unlock, gave 1.44 and is called a co-axial (tests/sounds-watches.test.js).
+ * impulses 1.5 ms apart, gave 1.27 to 1.39.
  */
 export const LEVER_RATIO = 1.2;
+/**
+ * No co-axial call is made when one beat's time from unlock to lock is more than this fraction
+ * longer than the other's (decided on 2 December 2026). A simulated lever whose impulse comes a
+ * fixed time after its unlock, with one beat lifting 25 to 28% further than the other, reads
+ * 1.41 to 1.46 at 260 to 290 degrees and brought the prompt to switch to co-axial within 30 s.
+ * The Omega 3861's 176 co-axial calls in real time, in Lawrence's recordings, had lifts 4.3 to
+ * 12.3% apart, and the simulated co-axials' up to 17.5%. Levers up to 22% unequal made no call.
+ */
+export const MAX_COAXIAL_LIFT_SPREAD = 0.2;
 /**
  * The lift angle each escapement is read at when its own is not known: the app's default for a
  * Swiss lever, and for a co-axial the Omega 3861's, as the simulator's watches have. A reading
@@ -631,14 +639,21 @@ export function impulseRatio(beats, pair) {
 }
 
 /**
- * The escapement a ratio from `impulseRatio` points to, or null between the two lines.
+ * The escapement a reading points to, or null. A ratio from `impulseRatio` of COAXIAL_RATIO or
+ * more calls a co-axial, unless the two beats' times from unlock to lock lie more than
+ * MAX_COAXIAL_LIFT_SPREAD apart: a lever lifting much further in one beat than the other has its
+ * impulse that much further from its lock in that beat, and can reach the co-axial line. A ratio
+ * of LEVER_RATIO or less calls a Swiss lever, whatever the lifts.
  * @param {number} ratio
+ * @param {[number, number]} liftMs the times from unlock to lock the ratio was read with, in the
+ *   tick and in the tock: the plain average's pair
  * @returns {'coaxial'|'lever'|null}
  */
-export function escapementOf(ratio) {
-  if (ratio >= COAXIAL_RATIO) return 'coaxial';
+export function escapementOf(ratio, liftMs) {
   if (ratio <= LEVER_RATIO) return 'lever';
-  return null;
+  if (ratio < COAXIAL_RATIO) return null;
+  const spread = Math.max(liftMs[0], liftMs[1]) / Math.min(liftMs[0], liftMs[1]) - 1;
+  return spread <= MAX_COAXIAL_LIFT_SPREAD ? 'coaxial' : null;
 }
 
 /**

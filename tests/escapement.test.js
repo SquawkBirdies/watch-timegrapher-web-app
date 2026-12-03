@@ -12,9 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { synthesizeWatch, WatchStream } from '../js/audio/simulator.js';
 import { BalanceStream, COAXIAL_LIFT_ANGLE } from '../js/audio/balance.js';
 import { readWav } from './helpers/wav.js';
+import { leverWatch, synthesizeBalanceWatch } from './helpers/balance.js';
 import { analyze } from '../js/dsp/offline.js';
 import { stream } from './helpers/stream.js';
-import { impulseRatio, escapementOf, noReading, COAXIAL_RATIO, LEVER_RATIO, KIND_LIFT_ANGLE } from '../js/dsp/amplitude.js';
+import { impulseRatio, escapementOf, noReading, COAXIAL_RATIO, LEVER_RATIO, MAX_COAXIAL_LIFT_SPREAD, KIND_LIFT_ANGLE } from '../js/dsp/amplitude.js';
 import { SoundStage, AGREEING_CALLS } from '../js/dsp/soundstage.js';
 
 const coaxial = {
@@ -101,23 +102,36 @@ test('the ratio of the two beats\' times from impulse to lock: 1.04 for a lever\
   const bare = built([[sound(-7, 2), sound(0, 20)], [sound(-7, 2), sound(-4.6, 5), sound(0, 20)]], [1, 2]);
   assert.equal(impulseRatio(bare.averaged, bare.pair), null);
   // The lines: 1.4 and more a co-axial, 1.2 and less a lever, nothing between.
-  assert.deepEqual([1.94, COAXIAL_RATIO, 1.39, 1.21, LEVER_RATIO, 1].map(escapementOf), ['coaxial', 'coaxial', null, null, 'lever', 'lever']);
-  assert.deepEqual([COAXIAL_RATIO, LEVER_RATIO, KIND_LIFT_ANGLE, AGREEING_CALLS], [1.4, 1.2, { lever: 52, coaxial: 36 }, 2]);
+  /** @type {[number, number]} the Omega's lifts, 8% apart */
+  const omega = [6.96, 6.46];
+  assert.deepEqual([1.94, COAXIAL_RATIO, 1.39, 1.21, LEVER_RATIO, 1].map((r) => escapementOf(r, omega)), ['coaxial', 'coaxial', null, null, 'lever', 'lever']);
+  assert.deepEqual([COAXIAL_RATIO, LEVER_RATIO, MAX_COAXIAL_LIFT_SPREAD, KIND_LIFT_ANGLE, AGREEING_CALLS], [1.4, 1.2, 0.2, { lever: 52, coaxial: 36 }, 2]);
+});
+
+test('no co-axial is called when one beat lifts more than 20% further than the other, as an unequal lever\'s impulse then lies that much further from its lock; a Swiss lever is called whatever its lifts', () => {
+  assert.equal(escapementOf(1.6, [7.7, 6.5]), 'coaxial', '18% apart');
+  assert.equal(escapementOf(1.6, [6.5, 7.9]), null, '22% apart, the longer lift in either beat');
+  assert.equal(escapementOf(1.44, [8.0, 6.3]), null, 'a lever 27% unequal');
+  assert.equal(escapementOf(1.05, [8.0, 6.3]), 'lever');
+  assert.equal(escapementOf(1.3, [7.0, 6.9]), null, 'between the lines');
 });
 
 /** A filter bank's shape, for a stage that is only asked to judge readings. */
 const bank = /** @type {any} */ ({ envelopeRate: 12000, sampleRate: 48000, decimation: 4, rows: [{ channel: 0, band: 0 }], bands: [[5000, 7000]] });
 
 /**
- * A reading made, with the ratio given and a beat error fit to show unless said.
+ * A reading made, with the ratio given and a beat error fit to show unless said, its two lifts
+ * the Omega's, 8% apart, unless given.
  * @param {number|null} ratio
- * @param {{why?: import('../js/dsp/amplitude.js').NoReading|null, failing?: number}} [how]
+ * @param {{why?: import('../js/dsp/amplitude.js').NoReading|null, failing?: number, liftMs?: [number, number]}} [how]
  * @returns {import('../js/dsp/amplitude.js').SoundsReading}
  */
 function made(ratio, how = {}) {
   const r = noReading(21600, 52, [100, 100], how.why ?? null);
   if (r.why !== null) return r;
-  return { ...r, amplitude: 280, failing: how.failing ?? 0, scatter: { unlockGapMs: 0.02, lockGapMs: 0.02, liftMs: [0.01, 0.01], amplitude: 1 }, impulseRatio: ratio };
+  const liftMs = how.liftMs ?? [6.96, 6.46];
+  const pair = /** @type {import('../js/dsp/amplitude.js').Pair} */ ({ unlock: [sound(-liftMs[0], 2), sound(-liftMs[1], 2)], lock: [sound(0, 20), sound(0, 20)], liftMs });
+  return { ...r, amplitude: 280, failing: how.failing ?? 0, scatter: { unlockGapMs: 0.02, lockGapMs: 0.02, liftMs: [0.01, 0.01], amplitude: 1 }, pair, liftMs, impulseRatio: ratio };
 }
 
 /**
@@ -143,14 +157,15 @@ test('two calls in a row against the setting bring the prompt; readings that mak
     made(1.3), // between the lines: no call
     made(1.6, { failing: 0.2 }), // its beat error is held back
     [made(1.8), true], // an irregular watch
+    made(1.5, { liftMs: [8.0, 6.3] }), // lifts 27% apart: no co-axial call
     made(1.05), // a call the other way
     made(1.65),
     made(1.75),
   ]);
-  assert.deepEqual(out.map((e) => e.call), ['coaxial', null, null, null, null, 'lever', 'coaxial', 'coaxial']);
-  assert.deepEqual(out.map((e) => e.agreeing), [1, 1, 1, 1, 1, 1, 1, 2]);
-  assert.deepEqual(out.map((e) => e.prompt), [null, null, null, null, null, null, null, 'coaxial']);
-  assert.deepEqual(out.map((e) => e.judged), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(out.map((e) => e.call), ['coaxial', null, null, null, null, null, 'lever', 'coaxial', 'coaxial']);
+  assert.deepEqual(out.map((e) => e.agreeing), [1, 1, 1, 1, 1, 1, 1, 1, 2]);
+  assert.deepEqual(out.map((e) => e.prompt), [null, null, null, null, null, null, null, null, 'coaxial']);
+  assert.deepEqual(out.map((e) => e.judged), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.equal(out[2].ratio, 1.3, 'the ratio is reported whether or not it makes a call');
   // The prompt stays while the lock lasts, and while the stretch of beats starts again after an
   // adjustment, which changes the watch's rate, not its escapement.
@@ -289,4 +304,23 @@ test('the Simulator\'s Swiss lever measured as a co-axial at 36 degrees brings t
   assert.ok(last.sounds && last.sounds.escapement.prompt === null && last.sounds.escapement.agreeing >= 4);
   // Measured at the lever's 52 degrees, its amplitude is the 270 it was made with.
   assert.ok(last.sounds.track.amplitude !== null && Math.abs(last.sounds.track.amplitude - 270) < 3, `amplitude ${last.sounds.track.amplitude}`);
+});
+
+test('a simulated Swiss lever whose tick lifts 27% further than its tock, at 290 degrees, set as the Swiss lever it is, brings no prompt: its readings, beat error shown, read 1.4 and more, and the guard on the lifts keeps them from calling a co-axial', () => {
+  // Its impulse comes a fixed 2.4 ms after the unlock in both beats, so the beat that lifts
+  // further has its impulse that much further from its lock. Without the guard, decided on
+  // 2 December 2026, its eight readings called a co-axial and the prompt came 28.6 s in.
+  const ratio = 1.27;
+  const [tick, tock] = [(100 * ratio) / (1 + ratio), 100 / (1 + ratio)];
+  const r = toldRun('lever 27% unequal', () => {
+    const made = synthesizeBalanceWatch(leverWatch({ amplitude: 290, seed: 2, seconds: 60, unlockDeg: [tick / 2, tock / 2], lockDeg: [tick / 2, tock / 2] }));
+    return { channels: made.channels, sampleRate: made.sampleRate };
+  }, { escapement: 'lever', liftAngle: 50 });
+  const told = calls(r);
+  const shownAt = (/** @type {number} */ t) => {
+    const e = r.readings.find((x) => x.t === t);
+    return !!(e && e.sounds && e.sounds.beatErrorMs !== null);
+  };
+  assert.ok(told.judged.length === 8 && told.judged.every((j) => shownAt(j.t) && j.ratio !== null && j.ratio >= COAXIAL_RATIO && j.ratio < 1.5 && j.call === null), JSON.stringify(told.judged));
+  assert.equal(told.promptAt, null);
 });
