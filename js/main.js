@@ -4,11 +4,11 @@
 // model, and the screen is redrawn from the model.
 
 import { RateAmplitudeView } from './ui/rate-amplitude.js';
-import { Measurement, formatElapsed, formatRate, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, liftHint, escapementPrompt, readingsLine, stateText, irregularWarning, shiftEvent, microphoneProblem, describeInput, formatDuration, saveLabel, recordingMegabytes } from './ui/model.js';
+import { Measurement, formatElapsed, formatRate, formatBph, signalLevel, averagingNote, guidance, graphsWaiting, stageNote, soundsReadout, liftHint, escapementPrompt, readingsLine, stateText, irregularWarning, shiftEvent, microphoneProblem, describeInput, formatDuration, saveLabel, recordingMegabytes } from './ui/model.js';
 import { TraceView } from './ui/trace.js';
 import { WaveformView } from './ui/waveform.js';
 import { ScreenWake } from './ui/wake.js';
-import { offerFile, stampedName } from './ui/save.js';
+import { offerFile, offerFiles, stampedName } from './ui/save.js';
 import { applyTheme } from './ui/theme.js';
 import { WatchStream, SIMULATED_LIFT_ANGLE } from './audio/simulator.js';
 import { BalanceStream, COAXIAL_LIFT_ANGLE } from './audio/balance.js';
@@ -18,7 +18,7 @@ import { LiveInput } from './audio/live.js';
 import { listMicrophones } from './audio/capture.js';
 import { encodeWav } from './audio/wav.js';
 import { POSITION_ICONS } from './ui/position-icons.js';
-import { POSITIONS, positionName, readiness, takeReading, withReading, nextPosition, summarise, describeReading, describeSummary, positionStep, soundsWaiting, isUncertain, emptyLog, isPosition } from './ui/positions.js';
+import { POSITIONS, positionName, readiness, takeReading, withReading, nextPosition, summarise, describeReading, describeSummary, positionStep, soundsWaiting, isUncertain, emptyLog, isPosition, describeRecordings, recordedPositions, recordingName } from './ui/positions.js';
 import { repositoryUrl, showVersion } from './version.js';
 import { loadSettings, saveSettings, clean, loadLog, saveLog, BEAT_RATES, AVERAGING_CHOICES, SAVE_MINUTES, DIALOG_SETTINGS, withDialogDefaults, liftAngleOf, settingsChange } from './store.js';
 
@@ -130,6 +130,8 @@ const ui = {
   sumAmplitude: $('sum-amplitude'),
   sumAmplitudeNote: $('sum-amplitude-note'),
   sumLeftOut: $('sum-left-out'),
+  saveRecordings: /** @type {HTMLButtonElement} */ ($('save-recordings')),
+  recordingsInfo: $('recordings-info'),
   newLog: $('new-log'),
   logInfo: $('log-info'),
   newLogDialog: /** @type {HTMLDialogElement} */ ($('new-log-dialog')),
@@ -153,6 +155,16 @@ let speed = 1;
 let log = loadLog();
 /** @type {PositionId|null} */
 let target = nextPosition(log);
+/**
+ * Each position's recording, made when its reading is saved from the microphone, as the WAV file
+ * the Microphone panel would save then. Held in memory only, so gone when the page is reloaded
+ * (decided on 26 November 2026). The file is made at once, so that Save the recordings can offer
+ * the share sheet straight from its tap.
+ * @type {Partial<Record<PositionId, import('./ui/positions.js').HeldRecording & {blob: Blob}>>}
+ */
+let heldRecordings = {};
+/** What became of the last Save the recordings, until the log changes. */
+let recordingsMessage = '';
 
 /**
  * What is running, or ran last.
@@ -220,7 +232,6 @@ let problem = '';
 
 const measurement = new Measurement();
 const traceView = new TraceView(ui.trace);
-// The graph's reading goes in its card's head, as text: the values lead, the moment follows.
 // The graph's reading goes on the line above it, as text: the values lead, the moment follows.
 // With nothing touched the line says how to read the graph, once there is something to read.
 const rateAmplitudeView = new RateAmplitudeView(/** @type {HTMLCanvasElement} */ ($('rate-amplitude')), (picked) => {
@@ -740,7 +751,9 @@ function render() {
 
   // Rate & Amplitude over the whole run.
   const historyMessage = tracking ? 'Waiting for the first reading' : src.interrupted ? 'Interrupted' : src.running ? 'Shown once locked' : run && (run.posted || run.interruptions) ? 'No lock' : 'Press Start';
-  rateAmplitudeView.set(m.history, m.audioSeconds, loading || historyMessage);
+  // While a demo downloads its progress is in the dock; the graphs only say they wait for it.
+  const waiting = graphsWaiting(loading);
+  rateAmplitudeView.set(m.history, m.audioSeconds, waiting || historyMessage);
   if (!rateAmplitudeView.picked) $('ra-pick').textContent = rateAmplitudeView.hasData ? 'Touch the graph to read it.' : '';
 
   // Trace.
@@ -752,13 +765,13 @@ function render() {
   const to = whole ? Math.max(now, 1) : Math.max(TRACE_SECONDS, now);
   const message = tracking ? 'Waiting for beats' : src.interrupted ? 'Interrupted' : src.running ? 'Listening for a steady beat' : run && (run.posted || run.interruptions) ? 'No lock' : 'Press Start';
   const points = m.points(from, to);
-  traceView.set(points, from, to, loading || message);
+  traceView.set(points, from, to, waiting || message);
   // Beats the pipeline has not named yet are counted and drawn as beats.
   const count = (/** @type {import('./ui/model.js').BeatName|null} */ name) => points.filter((p) => p.name === name).length;
   const unnamed = points.some((p) => p.ok && p.name === null);
   const named = points.some((p) => p.ok && p.name !== null);
   const counts = [count('tick') ? `${count('tick')} ticks` : '', count('tock') ? `${count('tock')} tocks` : '', count(null) ? `${count(null)} beats not yet named` : ''].filter(Boolean);
-  ui.trace.setAttribute('aria-label', points.length ? `Trace of ${counts.join(', ')} from ${from.toFixed(0)} to ${to.toFixed(0)} s` : `Trace: ${message}`);
+  ui.trace.setAttribute('aria-label', points.length ? `Trace of ${counts.join(', ')} from ${from.toFixed(0)} to ${to.toFixed(0)} s` : `Trace: ${waiting || message}`);
   setLegend(ui.traceLegend, [
     ...(named || !unnamed ? [['tick', 'tick'], ['tock', 'tock']] : []),
     ...(unnamed ? [['beat', 'not yet named']] : []),
@@ -793,7 +806,7 @@ function render() {
   const wave = tracking ? m.waveform : null;
   // The bars rest on the sounds the amplitude is followed by, so they go when the amplitude does.
   const marks = wave && sounds.amplitude !== '—' ? wave.marks : null;
-  waveView.set(wave && { ...wave, marks }, loading || (src.interrupted ? 'Interrupted' : src.running ? 'Shown once locked' : run && run.posted ? 'No lock' : 'Press Start'), m.tick);
+  waveView.set(wave && { ...wave, marks }, waiting || (src.interrupted ? 'Interrupted' : src.running ? 'Shown once locked' : run && run.posted ? 'No lock' : 'Press Start'), m.tick);
   setLegend(ui.waveLegend, wave && m.tick === null ? [['beat', 'tick and tock, not yet named']] : [['tick', 'tick'], ['tock', 'tock']]);
   const first = m.tick === null ? 0 : m.tick;
   ui.waveform.setAttribute(
@@ -922,6 +935,10 @@ function renderPositions(tracking, src) {
   ui.sumAmplitudeNote.textContent = summary.amplitudeNote;
   ui.sumLeftOut.textContent = summary.leftOut;
   ui.sumLeftOut.hidden = !summary.leftOut;
+  const recordings = describeRecordings(log, heldRecordings);
+  ui.saveRecordings.textContent = recordings.label;
+  ui.saveRecordings.disabled = recordings.count === 0;
+  ui.recordingsInfo.textContent = recordingsMessage || recordings.info;
   ui.newLog.toggleAttribute('disabled', count === 0);
   ui.logInfo.textContent = log.started ? `Started ${new Date(log.started).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}. Kept on this device.` : 'The log is kept on this device.';
 }
@@ -1144,6 +1161,20 @@ ui.micSave.addEventListener('click', async () => {
   schedule();
 });
 
+ui.saveRecordings.addEventListener('click', async () => {
+  const ids = recordedPositions(log, heldRecordings);
+  if (!ids.length) return;
+  const files = ids.map((id) => {
+    const h = /** @type {{blob: Blob, savedAt: string}} */ (heldRecordings[id]);
+    return new File([h.blob], recordingName(id, h.savedAt), { type: 'audio/wav' });
+  });
+  const how = await offerFiles(files, files.length === 1 ? files[0].name : `${files.length} recordings`);
+  const what = files.length === 1 ? files[0].name : `${files.length} WAV files`;
+  if (how === 'shared') recordingsMessage = `Shared ${what}. Choose Save to Files if you have not already.`;
+  else if (how === 'downloaded') recordingsMessage = `Saved ${what}.`;
+  schedule();
+});
+
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', refreshMicrophones);
 refreshMicrophones();
 
@@ -1219,6 +1250,17 @@ ui.savePosition.addEventListener('click', () => {
   log = withReading(log, id, reading);
   saveLog(log);
   r.savedAs = id;
+  // The position's recording: what the microphone kept of this run, up to the length chosen in
+  // the Microphone panel. A position measured from another source has none, and one measured
+  // again drops the recording of its earlier reading.
+  const audio = r.kind === 'microphone' && live ? live.recording() : null;
+  if (audio) {
+    const blob = new Blob([encodeWav(audio.channels, audio.sampleRate)], { type: 'audio/wav' });
+    heldRecordings[id] = { blob, savedAt: reading.savedAt, seconds: audio.channels[0].length / audio.sampleRate, bytes: blob.size };
+  } else {
+    delete heldRecordings[id];
+  }
+  recordingsMessage = '';
   target = nextPosition(log, id);
   // The watch is moved to its next position now, so the run ends here and the screen keeps the
   // reading just saved: answers still on their way would mix in the handling of the watch.
@@ -1232,12 +1274,17 @@ ui.savePosition.addEventListener('click', () => {
 ui.newLog.addEventListener('click', () => {
   const count = Object.keys(log.readings).length;
   if (count === 0) return;
-  ui.newLogText.textContent = `The ${count === 1 ? 'reading' : `readings of ${count} positions`} saved in this log ${count === 1 ? 'is' : 'are'} cleared.`;
+  const recorded = recordedPositions(log, heldRecordings).length;
+  ui.newLogText.textContent =
+    `The ${count === 1 ? 'reading' : `readings of ${count} positions`} saved in this log ${count === 1 ? 'is' : 'are'} cleared.` +
+    (recorded ? ` ${recorded === 1 ? 'Its recording is' : `Its ${recorded} recordings are`} dropped too: save ${recorded === 1 ? 'it' : 'them'} first to keep ${recorded === 1 ? 'it' : 'them'}.` : '');
   ui.newLogDialog.showModal();
 });
 ui.newLogConfirm.addEventListener('click', () => {
   log = emptyLog();
   saveLog(log);
+  heldRecordings = {};
+  recordingsMessage = '';
   target = nextPosition(log);
   schedule();
 });

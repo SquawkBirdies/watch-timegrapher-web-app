@@ -12,7 +12,7 @@ import { amplitudeOf, BLOCK_SECONDS, KIND_LIFT_ANGLE } from '../js/dsp/amplitude
 import { encodeWav, decodeWav } from '../js/audio/wav.js';
 import { RecordingSource } from '../js/audio/file-source.js';
 import { Player } from '../js/audio/player.js';
-import { HISTORY_SECONDS, historyRange, timeTicks, formatElapsed, Measurement, traceRange, ticks, formatRate, formatMs, formatBph, signalLevel, averagingNote, guidance, stageNote, soundsReadout, soundsInWords, whyWords, liftHint, beatName, shiftEvent, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS, TRACK_BLOCK_SECONDS, COAXIAL_LIFT_LIMIT, readingsLine, stateText, irregularWarning, escapementPrompt, SWITCH_LIFT_ANGLE } from '../js/ui/model.js';
+import { HISTORY_SECONDS, historyRange, timeTicks, formatElapsed, Measurement, traceRange, ticks, formatRate, formatMs, formatBph, signalLevel, averagingNote, guidance, graphsWaiting, stageNote, soundsReadout, soundsInWords, whyWords, liftHint, beatName, shiftEvent, BEATS_NEEDED_SECONDS, AMPLITUDE_BEATS_SECONDS, TRACK_BLOCK_SECONDS, COAXIAL_LIFT_LIMIT, readingsLine, stateText, irregularWarning, escapementPrompt, SWITCH_LIFT_ANGLE } from '../js/ui/model.js';
 import { FIRST_READING_SECONDS } from '../js/dsp/soundstage.js';
 import { tickByGap, tickByLift, NAME_SD } from '../js/dsp/names.js';
 import { clean, DEFAULTS, SETTINGS_KEY, DIALOG_SETTINGS, withDialogDefaults, settingsChange } from '../js/store.js';
@@ -851,4 +851,12 @@ test('while a demo downloads or the microphone is opened, the advice says so rat
   assert.equal(guidance(m, { running: false, finished: false, loading: 'Downloading 2.8 of 23.0 MB' }), 'Downloading the recording. Measuring starts once it has arrived.');
   assert.equal(guidance(m, { running: false, finished: false, loading: 'Waiting for the microphone' }), 'Waiting for the microphone. Measuring starts once it is ready.');
   assert.equal(guidance(m, { running: false, finished: false, loading: '' }), 'Choose a source below and press Start.');
+});
+
+test('while a demo downloads the graphs say they are waiting for it, leaving the progress to the dock', () => {
+  assert.equal(graphsWaiting('Downloading'), 'Waiting for download');
+  assert.equal(graphsWaiting('Downloading 2.8 of 23.0 MB'), 'Waiting for download');
+  assert.equal(graphsWaiting('Downloading 2.8 MB'), 'Waiting for download');
+  assert.equal(graphsWaiting('Waiting for the microphone'), 'Waiting for the microphone');
+  assert.equal(graphsWaiting(''), '');
 });
