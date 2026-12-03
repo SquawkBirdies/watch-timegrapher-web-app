@@ -129,6 +129,9 @@ main {
 canvas { display: block; width: 100%; touch-action: pan-y; }
 #trace { height: 250px; }
 #rate-amplitude { height: 260px; }
+/* The rate and amplitude over the run, under the readings they follow. */
+.history { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+#ra-pick { min-height: 1.4em; }
 #waveform { height: 150px; }
 
 /* Signal */

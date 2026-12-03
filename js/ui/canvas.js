@@ -23,6 +23,28 @@ export function prepare(canvas) {
 }
 
 /**
+ * A message in the middle of an empty chart ("Press Start", "Downloading 10.3 of 23.0 MB"), on a
+ * patch of the card's colour, so that no gridline runs through it.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {string} text
+ * @param {number} x centre
+ * @param {number} y middle
+ * @param {{faint: string, surface: string, font: string}} c
+ * @param {number} [size] font size in CSS pixels
+ */
+export function drawMessage(ctx, text, x, y, c, size = 14) {
+  if (!text) return;
+  ctx.font = `${size}px ${c.font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width;
+  ctx.fillStyle = c.surface;
+  ctx.fillRect(x - w / 2 - 6, y - size * 0.75, w + 12, size * 1.5);
+  ctx.fillStyle = c.faint;
+  ctx.fillText(text, x, y);
+}
+
+/**
  * @typedef {Object} ChartColors
  * @property {string} tick
  * @property {string} tock

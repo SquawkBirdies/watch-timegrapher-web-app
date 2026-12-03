@@ -6,8 +6,8 @@
 // share the time across but each has its own scale: two measures, two panels. Touching the graph
 // reads both at that moment.
 
-import { prepare, chartColors } from './canvas.js';
-import { historyRange, ticks, timeTicks } from './model.js';
+import { prepare, chartColors, drawMessage } from './canvas.js';
+import { historyRange, ticks, timeTicks, formatRate, formatElapsed } from './model.js';
 
 /** @typedef {import('./model.js').HistorySample} HistorySample */
 
@@ -49,6 +49,8 @@ export class RateAmplitudeView {
     this.drawn = '';
     /** The plot's width in CSS pixels, read once a draw rather than once a sample. */
     this.plotWidth = 1;
+    /** Whether any rate or amplitude has been drawn, so that there is something to read. */
+    this.hasData = false;
     const pick = (/** @type {PointerEvent} */ e) => {
       this.picked = this.nearest(e.offsetX);
       this.onPick(this.picked);
@@ -158,13 +160,43 @@ export class RateAmplitudeView {
       ctx.stroke();
     }
 
-    if (!this.samples.some((s) => s.rate !== null || s.amplitude !== null)) {
-      ctx.fillStyle = c.faint;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = `13px ${c.font}`;
-      ctx.fillText(this.message, PAD.left + (width - PAD.left - PAD.right) / 2, PAD.top + panelHeight + PAD.gap / 2);
+    this.hasData = this.samples.some((s) => s.rate !== null || s.amplitude !== null);
+    this.canvas.setAttribute('aria-label', this.label());
+    if (!this.hasData) {
+      // In the middle of the rate panel: the gap between the panels holds the amplitude's name,
+      // which a long message such as "Downloading 10.3 of 23.0 MB" ran into until 3 December 2026.
+      drawMessage(ctx, this.message, PAD.left + (width - PAD.left - PAD.right) / 2, PAD.top + panelHeight / 2, c, 13);
     }
+  }
+
+  /**
+   * The graph for a screen reader: how long it covers and between what values each reading
+   * moved. Worked out when the graph is drawn, once a second, not at every redraw of the screen.
+   * @returns {string}
+   */
+  label() {
+    if (!this.hasData) return `Rate and amplitude: ${this.message}`;
+    /** @param {Series} series */
+    const span = (series) => {
+      // A loop rather than Math.min(...values): a day of samples is more arguments than Safari
+      // allows in one call.
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const s of this.samples) {
+        const v = series.v(s);
+        if (v === null) continue;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      return lo <= hi ? [lo, hi] : null;
+    };
+    const rate = span(RATE);
+    const amplitude = span(AMPLITUDE);
+    const last = this.samples[this.samples.length - 1];
+    const parts = [`Rate and amplitude over ${formatElapsed(last ? last.t : 0)}`];
+    if (rate) parts.push(`rate from ${formatRate(rate[0])} to ${formatRate(rate[1])} s/d`);
+    if (amplitude) parts.push(`amplitude from ${amplitude[0].toFixed(0)}° to ${amplitude[1].toFixed(0)}°`);
+    return parts.join(', ');
   }
 
   /**

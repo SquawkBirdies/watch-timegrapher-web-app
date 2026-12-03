@@ -221,8 +221,10 @@ let problem = '';
 const measurement = new Measurement();
 const traceView = new TraceView(ui.trace);
 // The graph's reading goes in its card's head, as text: the values lead, the moment follows.
+// The graph's reading goes on the line above it, as text: the values lead, the moment follows.
+// With nothing touched the line says how to read the graph, once there is something to read.
 const rateAmplitudeView = new RateAmplitudeView(/** @type {HTMLCanvasElement} */ ($('rate-amplitude')), (picked) => {
-  $('ra-pick').textContent = picked ? historyReading(picked) : '';
+  $('ra-pick').textContent = picked ? historyReading(picked) : rateAmplitudeView.hasData ? 'Touch the graph to read it.' : '';
 });
 const waveView = new WaveformView(ui.waveform);
 const worker = new Worker(new URL('./dsp/worker.js', import.meta.url), { type: 'module' });
@@ -739,11 +741,13 @@ function render() {
   // Rate & Amplitude over the whole run.
   const historyMessage = tracking ? 'Waiting for the first reading' : src.interrupted ? 'Interrupted' : src.running ? 'Shown once locked' : run && (run.posted || run.interruptions) ? 'No lock' : 'Press Start';
   rateAmplitudeView.set(m.history, m.audioSeconds, loading || historyMessage);
-  $('rate-amplitude').setAttribute('aria-label', historyLabel(m.history, m.audioSeconds) || `Rate and amplitude: ${loading || historyMessage}`);
+  if (!rateAmplitudeView.picked) $('ra-pick').textContent = rateAmplitudeView.hasData ? 'Touch the graph to read it.' : '';
 
   // Trace.
   const now = m.audioSeconds;
-  const whole = src.finished || (!src.running && run && run.kind !== 'simulator');
+  // The whole run once it has ended; until anything has been heard, as while a demo downloads,
+  // the usual 30 s, rather than a whole run of no seconds.
+  const whole = (src.finished || (!src.running && run && run.kind !== 'simulator')) && now > 0;
   const from = whole ? 0 : Math.max(0, now - TRACE_SECONDS);
   const to = whole ? Math.max(now, 1) : Math.max(TRACE_SECONDS, now);
   const message = tracking ? 'Waiting for beats' : src.interrupted ? 'Interrupted' : src.running ? 'Listening for a steady beat' : run && (run.posted || run.interruptions) ? 'No lock' : 'Press Start';
@@ -762,13 +766,13 @@ function render() {
   ]);
   const note = tracking ? averagingNote(r, m.tick) : '';
   ui.traceCaption.textContent =
-    'Milliseconds ahead of an ideal clock. A gaining watch climbs. ' +
-    (escapement === 'coaxial'
-      ? 'Each beat is timed where it is loudest, which in a co-axial is a different sound in the tick and in the tock, so the gap between the two lines is not the beat error.'
-      : "Each beat is timed where it is loudest, so the gap between the two lines is near the beat error but not the same: the beat error is measured from each beat's first sound.") +
-    (unnamed ? ' Both beats are one colour until the app can tell the tick from the tock.' : '') +
+    // Shortened on 3 December 2026 at Lawrence Fan's request; the README explains the gap between
+    // the lines at length.
+    'Milliseconds ahead of an ideal clock; a gaining watch climbs. ' +
+    (escapement === 'coaxial' ? 'In a co-axial the gap between the lines is not the beat error.' : 'The gap between the lines is near the beat error, not the same.') +
+    (unnamed ? ' One colour until tick and tock are told apart.' : '') +
     (note ? ` ${note}` : '') +
-    (micRun && micRun.interruptions ? ' Gaps are interruptions of the microphone.' : '') +
+    (micRun && micRun.interruptions ? ' Gaps: the microphone was interrupted.' : '') +
     ' Touch a dot to read it.';
 
   // Signal.
@@ -799,10 +803,8 @@ function render() {
       : 'Averaged tick and tock',
   );
   ui.waveCaption.textContent =
-    (wave
-      ? `Average of ${wave.cycles} tick–tock cycles: sound level above 1.5 kHz around the moment each beat is timed.`
-      : 'Sound level above 1.5 kHz around the moment each beat is timed, averaged over many beats.') +
-    (marks ? " Each bar runs from where a beat's unlock begins to where its lock begins, over the last minute of beats. The amplitude follows the time between them every 10 s; the beat error is measured between the two unlocks." : '');
+    (wave ? `Sound above 1.5 kHz around each beat, averaged over ${wave.cycles} tick–tock cycles.` : 'Sound above 1.5 kHz around each beat, averaged.') +
+    (marks ? " Bars: each beat's unlock to its lock, over the last minute; the amplitude comes from their length, the beat error from the unlocks." : '');
 
   // Source and dock.
   const recordingRun = run && run.kind !== 'simulator' && run.duration !== null;
@@ -953,36 +955,6 @@ function historyReading(h) {
   const rate = h.rate !== null && h.rateSd !== null ? `${formatRate(h.rate)} s/d ±${h.rateSd < 0.1 ? h.rateSd.toFixed(2) : h.rateSd.toFixed(1)}` : 'rate —';
   const amplitude = h.amplitude !== null && h.amplitudeSd !== null ? `${h.amplitude.toFixed(0)}° ±${h.amplitudeSd.toFixed(1)}` : 'amplitude —';
   return `${rate} · ${amplitude} at ${formatElapsed(h.t)}`;
-}
-
-/**
- * The graph for a screen reader: how long it covers and between what values each reading moved.
- * @param {import('./ui/model.js').HistorySample[]} samples
- * @param {number} now
- * @returns {string} empty while there is nothing to describe
- */
-function historyLabel(samples, now) {
-  /** @param {(s: import('./ui/model.js').HistorySample) => number|null} pick */
-  const span = (pick) => {
-    // A loop rather than Math.min(...values): a day of samples is more arguments than Safari
-    // allows in one call.
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const s of samples) {
-      const v = pick(s);
-      if (v === null) continue;
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
-    }
-    return lo <= hi ? [lo, hi] : null;
-  };
-  const rate = span((s) => s.rate);
-  const amplitude = span((s) => s.amplitude);
-  if (!rate && !amplitude) return '';
-  const parts = [`Rate and amplitude over ${formatElapsed(now)}`];
-  if (rate) parts.push(`rate from ${formatRate(rate[0])} to ${formatRate(rate[1])} s/d`);
-  if (amplitude) parts.push(`amplitude from ${amplitude[0].toFixed(0)}° to ${amplitude[1].toFixed(0)}°`);
-  return parts.join(', ');
 }
 
 function selectedName() {

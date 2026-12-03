@@ -5,7 +5,7 @@
 // to where its lock begins, while an amplitude that rests on them is shown: the amplitude comes
 // from the bars' lengths, and the beat error is measured between the two unlocks.
 
-import { prepare, chartColors } from './canvas.js';
+import { prepare, chartColors, drawMessage } from './canvas.js';
 import { ticks, beatName } from './model.js';
 
 /** @typedef {import('../dsp/pipeline.js').WaveformEvent} WaveformEvent */
@@ -65,10 +65,7 @@ export class WaveformView {
     }
     const wave = this.wave;
     if (!wave) {
-      ctx.fillStyle = c.faint;
-      ctx.font = `14px ${c.font}`;
-      ctx.textBaseline = 'middle';
-      ctx.fillText(this.message, PAD.left + w / 2, PAD.top + h / 2);
+      drawMessage(ctx, this.message, PAD.left + w / 2, PAD.top + h / 2, c);
       return;
     }
     const level = (/** @type {number} */ v) => Math.sqrt(Math.max(0, v));
