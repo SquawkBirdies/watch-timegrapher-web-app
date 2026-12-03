@@ -90,13 +90,37 @@ const GAPS = /** @type {ReadonlyArray<ReadingGap>} */ ([
 /**
  * The log: at most one reading per position.
  * @typedef {Object} PositionLog
- * @property {string|null} started when the first reading of this log was saved
+ * @property {string|null} started when the first reading of this log was saved; it also names
+ *   the log in History, since no two logs start at the same moment
+ * @property {string} watch the watch's name as typed in the Watch field, '' when none was
  * @property {Partial<Record<PositionId, PositionReading>>} readings
  */
 
+/** Longest watch name kept, in characters. */
+export const WATCH_NAME_MAX = 80;
+
 /** @returns {PositionLog} */
 export function emptyLog() {
-  return { started: null, readings: {} };
+  return { started: null, watch: '', readings: {} };
+}
+
+/**
+ * The log named for a watch, as typed; the name can be changed at any time.
+ * @param {PositionLog} log
+ * @param {string} watch
+ * @returns {PositionLog}
+ */
+export function withWatch(log, watch) {
+  return { ...log, watch: watch.slice(0, WATCH_NAME_MAX) };
+}
+
+/**
+ * The watch's name for headings and lists.
+ * @param {PositionLog} log
+ * @returns {string}
+ */
+export function watchTitle(log) {
+  return log.watch.trim() || 'Unnamed watch';
 }
 
 /**
@@ -184,7 +208,7 @@ export function takeReading(readings, context) {
  * @returns {PositionLog}
  */
 export function withReading(log, id, reading) {
-  return { started: log.started || reading.savedAt, readings: { ...log.readings, [id]: reading } };
+  return { started: log.started || reading.savedAt, watch: log.watch, readings: { ...log.readings, [id]: reading } };
 }
 
 /**
@@ -293,16 +317,28 @@ export function describeReading(r) {
   const parts = [`Over a ${formatDuration(Math.round(r.windowSeconds))} window`, countText(r)];
   if (r.beatErrorMs !== null && r.beatErrorSd !== null) parts.push(`beat error ±${Math.max(r.beatErrorSd, 0.01).toFixed(2)} ms`);
   if (r.amplitude !== null && r.amplitudeSd !== null) parts.push(`amplitude ±${Math.max(r.amplitudeSd, 0.1).toFixed(1)}°` + (r.liftAngle !== null ? ` at ${r.liftAngle}° lift` : ''));
+  parts.push(...readingNotes(r));
+  return { main, detail: parts.join(' · ') };
+}
+
+/**
+ * What a saved reading's numbers leave out: why it has no beat error or amplitude, an irregular
+ * beat, and an uncertain rate. The end of its row's detail, and its notes in an exported file.
+ * @param {PositionReading} r
+ * @returns {string[]}
+ */
+export function readingNotes(r) {
+  const notes = [];
   // One reason often covers both, as when the position was saved before either was read.
   if (r.beatErrorGap !== null && r.beatErrorGap === r.amplitudeGap) {
-    parts.push(`no beat error or amplitude: ${gapWords(r.beatErrorGap)}`);
+    notes.push(`no beat error or amplitude: ${gapWords(r.beatErrorGap)}`);
   } else {
-    if (r.beatErrorGap !== null) parts.push(`no beat error: ${gapWords(r.beatErrorGap)}`);
-    if (r.amplitudeGap !== null) parts.push(`no amplitude: ${gapWords(r.amplitudeGap)}`);
+    if (r.beatErrorGap !== null) notes.push(`no beat error: ${gapWords(r.beatErrorGap)}`);
+    if (r.amplitudeGap !== null) notes.push(`no amplitude: ${gapWords(r.amplitudeGap)}`);
   }
-  if (r.irregular && r.beatErrorGap !== 'irregular') parts.push('irregular beat');
-  if (isUncertain(r)) parts.push(`uncertain, left out of the average`);
-  return { main, detail: parts.join(' · ') };
+  if (r.irregular && r.beatErrorGap !== 'irregular') notes.push('irregular beat');
+  if (isUncertain(r)) notes.push(`uncertain, left out of the average`);
+  return notes;
 }
 
 /**
@@ -326,7 +362,7 @@ function gapWords(gap) {
  * @param {PositionReading} r
  * @returns {string}
  */
-function countText(r) {
+export function countText(r) {
   const ks = r.cycles ? /** @type {number[]} */ (r.cycles.filter((k) => k !== null)) : [];
   if (ks.length === 0) return `${r.beats} timestamps`;
   const most = Math.max(...ks);
@@ -513,6 +549,8 @@ export function cleanLog(raw) {
     if (r) log.readings[id] = r;
   }
   if (typeof obj.started === 'string' && obj.started.length <= 40 && Object.keys(log.readings).length) log.started = obj.started;
+  // A log saved before 3 December 2026 has no watch's name.
+  if (typeof obj.watch === 'string') log.watch = obj.watch.slice(0, WATCH_NAME_MAX);
   return log;
 }
 

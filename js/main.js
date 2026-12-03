@@ -18,9 +18,10 @@ import { LiveInput } from './audio/live.js';
 import { listMicrophones } from './audio/capture.js';
 import { encodeWav } from './audio/wav.js';
 import { POSITION_ICONS } from './ui/position-icons.js';
-import { POSITIONS, positionName, readiness, takeReading, withReading, nextPosition, summarise, describeReading, describeSummary, positionStep, soundsWaiting, isUncertain, emptyLog, isPosition, describeRecordings, recordedPositions, recordingName } from './ui/positions.js';
+import { POSITIONS, positionName, readiness, takeReading, withReading, nextPosition, summarise, describeReading, describeSummary, positionStep, soundsWaiting, isUncertain, emptyLog, isPosition, describeRecordings, recordedPositions, recordingName, withWatch, watchTitle } from './ui/positions.js';
+import { archive, withoutLog, describeLogLine, logCsv, csvName } from './ui/history.js';
 import { repositoryUrl, showVersion } from './version.js';
-import { loadSettings, saveSettings, clean, loadLog, saveLog, BEAT_RATES, AVERAGING_CHOICES, SAVE_MINUTES, DIALOG_SETTINGS, withDialogDefaults, liftAngleOf, settingsChange } from './store.js';
+import { loadSettings, saveSettings, clean, loadLog, saveLog, loadHistory, saveHistory, BEAT_RATES, AVERAGING_CHOICES, SAVE_MINUTES, DIALOG_SETTINGS, withDialogDefaults, liftAngleOf, settingsChange } from './store.js';
 
 /**
  * @typedef {import('./audio/file-source.js').Recording} Recording
@@ -137,6 +138,23 @@ const ui = {
   newLogDialog: /** @type {HTMLDialogElement} */ ($('new-log-dialog')),
   newLogText: $('new-log-text'),
   newLogConfirm: $('new-log-confirm'),
+  watchName: /** @type {HTMLInputElement} */ ($('watch-name')),
+  exportLog: /** @type {HTMLButtonElement} */ ($('export-log')),
+  logHistory: $('log-history'),
+  logHistoryList: $('log-history-list'),
+  logHistoryCount: $('log-history-count'),
+  logDialog: /** @type {HTMLDialogElement} */ ($('log-dialog')),
+  logDialogTitle: $('log-dialog-title'),
+  logDialogInfo: $('log-dialog-info'),
+  logDialogRows: $('log-dialog-rows'),
+  logDialogSummary: $('log-dialog-summary'),
+  logDialogLeftOut: $('log-dialog-left-out'),
+  logDialogMessage: $('log-dialog-message'),
+  logDialogDelete: /** @type {HTMLButtonElement} */ ($('log-dialog-delete')),
+  logDialogExport: /** @type {HTMLButtonElement} */ ($('log-dialog-export')),
+  deleteLogDialog: /** @type {HTMLDialogElement} */ ($('delete-log-dialog')),
+  deleteLogText: $('delete-log-text'),
+  deleteLogConfirm: $('delete-log-confirm'),
 };
 
 let settings = loadSettings();
@@ -165,6 +183,13 @@ let target = nextPosition(log);
 let heldRecordings = {};
 /** What became of the last Save the recordings, until the log changes. */
 let recordingsMessage = '';
+/** Finished logs, newest first, kept on the device (milestone 9). */
+let history = loadHistory();
+/** What became of the last export or Start new log, shown under the log's buttons until the log changes. */
+let logMessage = '';
+/** The commit the site was built from, for exported files; null until known, or without one. */
+/** @type {string|null} */
+let appCommit = null;
 
 /**
  * What is running, or ran last.
@@ -881,6 +906,7 @@ function renderPositions(tracking, src) {
   for (const b of modeButtons) b.setAttribute('aria-checked', String(b.dataset.mode === settings.mode));
   const show = settings.mode === 'positions';
   ui.positions.hidden = !show;
+  ui.logHistory.hidden = !show;
   if (!show) return;
   const r = measurement.readings;
   const state = readiness(tracking, r, settings.averagingSeconds, measurement.lockSince);
@@ -940,7 +966,147 @@ function renderPositions(tracking, src) {
   ui.saveRecordings.disabled = recordings.count === 0;
   ui.recordingsInfo.textContent = recordingsMessage || recordings.info;
   ui.newLog.toggleAttribute('disabled', count === 0);
-  ui.logInfo.textContent = log.started ? `Started ${new Date(log.started).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}. Kept on this device.` : 'The log is kept on this device.';
+  ui.exportLog.disabled = count === 0;
+  ui.logInfo.textContent = logMessage || (log.started ? `Started ${dateTime(log.started)}. Kept on this device.` : 'The log is kept on this device.');
+  // The field is left alone while it is being typed in.
+  if (document.activeElement !== ui.watchName && ui.watchName.value !== log.watch) ui.watchName.value = log.watch;
+  renderHistory();
+}
+
+/**
+ * @param {string} iso
+ * @returns {string} the date and time as the phone writes them
+ */
+function dateTime(iso) {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/** @param {Date} date */
+const shortDate = (date) => date.toLocaleDateString(undefined, { dateStyle: 'medium' });
+
+/** What the History list shows now, so that it is built again only when that changes. */
+let historyKey = '';
+
+/** The History card: the current log first, then the finished logs, newest first. */
+function renderHistory() {
+  const entries = [{ key: 'current', log, current: true }, ...history.map((h) => ({ key: /** @type {string} */ (h.started), log: h, current: false }))];
+  const items = entries.map((e) => ({ key: e.key, current: e.current, title: watchTitle(e.log), line: (e.current ? 'Current log · ' : '') + describeLogLine(e.log, shortDate) }));
+  const key = JSON.stringify(items);
+  if (key === historyKey) return;
+  historyKey = key;
+  ui.logHistoryCount.textContent = history.length ? `${history.length} finished` : 'none finished yet';
+  ui.logHistoryList.replaceChildren(
+    ...items.map((item) => {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'log-entry';
+      button.toggleAttribute('data-current', item.current);
+      const title = document.createElement('strong');
+      title.textContent = item.title;
+      const line = document.createElement('span');
+      line.textContent = item.line;
+      button.append(title, line);
+      button.addEventListener('click', () => openLog(item.key));
+      li.append(button);
+      return li;
+    }),
+  );
+}
+
+/** The log the log dialog shows: 'current', or a finished log's start. */
+let openKey = '';
+
+/**
+ * @param {string} key 'current', or a finished log's start
+ * @returns {import('./ui/positions.js').PositionLog|null}
+ */
+function logOf(key) {
+  return key === 'current' ? log : history.find((h) => h.started === key) || null;
+}
+
+/**
+ * Show a log as it was saved: its rows and its summary, with Export and, for a finished log,
+ * Delete.
+ * @param {string} key
+ */
+function openLog(key) {
+  const shown = logOf(key);
+  if (!shown) return;
+  openKey = key;
+  ui.logDialogTitle.textContent = watchTitle(shown);
+  ui.logDialogInfo.textContent =
+    (shown.started ? `Started ${dateTime(shown.started)}. ` : '') + (key === 'current' ? 'The current log: Start new log moves it to History.' : 'In History.');
+  const rows = [];
+  for (const p of POSITIONS) {
+    const reading = shown.readings[p.id];
+    const row = document.createElement('div');
+    row.className = 'choice position-row';
+    row.toggleAttribute('data-empty', !reading);
+    row.toggleAttribute('data-uncertain', !!reading && isUncertain(reading));
+    const icon = document.createElement('span');
+    icon.className = 'position-icon';
+    // Markup from js/ui/position-icons.js, not from the user.
+    icon.innerHTML = POSITION_ICONS[p.id];
+    const title = document.createElement('strong');
+    const name = document.createElement('span');
+    name.textContent = p.name;
+    const value = document.createElement('span');
+    value.className = 'reading';
+    const detail = document.createElement('span');
+    const words = reading ? describeReading(reading) : { main: '—', detail: 'Not measured' };
+    value.textContent = words.main;
+    detail.textContent = words.detail;
+    title.append(name, value);
+    row.append(icon, title, detail);
+    rows.push(row);
+  }
+  ui.logDialogRows.replaceChildren(...rows);
+  const summary = describeSummary(summarise(shown));
+  /** @type {[string, string, string][]} */
+  const figures = [
+    ['Average rate', summary.average, summary.averageNote],
+    ['Spread', summary.spread, summary.spreadNote],
+    ['Largest beat error', summary.beatError, summary.beatErrorNote],
+    ['Median amplitude', summary.amplitude, summary.amplitudeNote],
+  ];
+  ui.logDialogSummary.replaceChildren(
+    ...figures.map(([k, v, why]) => {
+      const div = document.createElement('div');
+      div.className = 'num';
+      for (const [cls, text] of [['k', k], ['v', v], ['why', why]]) {
+        const span = document.createElement('span');
+        span.className = cls;
+        span.textContent = text;
+        div.append(span);
+      }
+      return div;
+    }),
+  );
+  ui.logDialogLeftOut.textContent = summary.leftOut;
+  ui.logDialogLeftOut.hidden = !summary.leftOut;
+  ui.logDialogMessage.textContent = '';
+  ui.logDialogMessage.hidden = true;
+  ui.logDialogDelete.hidden = key === 'current';
+  ui.logDialogExport.disabled = Object.keys(shown.readings).length === 0;
+  ui.logDialog.showModal();
+  // The heading takes the focus, as in Settings, so that nothing is pressed by accident.
+  ui.logDialogTitle.focus();
+}
+
+/**
+ * Offer a log as a CSV file through the share sheet, or as a download. Called straight from a
+ * tap: the file is made first, so that the share sheet still answers the tap.
+ * @param {import('./ui/positions.js').PositionLog} shown
+ * @returns {Promise<string>} what became of it, in words; '' when the share sheet was dismissed
+ */
+async function exportLog(shown) {
+  const text = logCsv(shown, { exported: new Date(), version: appCommit ? appCommit.slice(0, 7) : null, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const name = csvName(shown);
+  const how = await offerFile(new Blob([text], { type: 'text/csv' }), name);
+  if (how === 'shared') return `Shared ${name}.`;
+  if (how === 'downloaded') return `Saved ${name}.`;
+  return '';
 }
 
 /**
@@ -1261,6 +1427,7 @@ ui.savePosition.addEventListener('click', () => {
     delete heldRecordings[id];
   }
   recordingsMessage = '';
+  logMessage = '';
   target = nextPosition(log, id);
   // The watch is moved to its next position now, so the run ends here and the screen keeps the
   // reading just saved: answers still on their way would mix in the handling of the watch.
@@ -1276,16 +1443,69 @@ ui.newLog.addEventListener('click', () => {
   if (count === 0) return;
   const recorded = recordedPositions(log, heldRecordings).length;
   ui.newLogText.textContent =
-    `The ${count === 1 ? 'reading' : `readings of ${count} positions`} saved in this log ${count === 1 ? 'is' : 'are'} cleared.` +
-    (recorded ? ` ${recorded === 1 ? 'Its recording is' : `Its ${recorded} recordings are`} dropped too: save ${recorded === 1 ? 'it' : 'them'} first to keep ${recorded === 1 ? 'it' : 'them'}.` : '');
+    `This log of ${watchTitle(log).replace(/^Unnamed watch$/, 'an unnamed watch')}, with ${count === 1 ? 'one position' : `${count} positions`}, moves to History, where you can open, export or delete it.` +
+    (log.watch.trim() ? '' : ' To name its watch, fill in Watch first.') +
+    (recorded ? ` ${recorded === 1 ? 'Its recording is' : `Its ${recorded} recordings are`} dropped: save ${recorded === 1 ? 'it' : 'them'} first to keep ${recorded === 1 ? 'it' : 'them'}.` : '');
   ui.newLogDialog.showModal();
 });
 ui.newLogConfirm.addEventListener('click', () => {
+  // History is read again first, in case another tab changed it, and the log is cleared only once
+  // it is safe in History.
+  const next = archive(loadHistory(), log);
+  if (!saveHistory(next)) {
+    logMessage = 'This log could not be moved to History, as the storage on this device is full or unavailable. It is kept as it is; export it, or delete old logs from History, and try again.';
+    schedule();
+    return;
+  }
+  history = next;
   log = emptyLog();
   saveLog(log);
   heldRecordings = {};
   recordingsMessage = '';
+  logMessage = '';
+  ui.watchName.value = '';
   target = nextPosition(log);
+  schedule();
+});
+
+ui.watchName.addEventListener('input', () => {
+  log = withWatch(log, ui.watchName.value);
+  saveLog(log);
+  schedule();
+});
+// The keyboard's Done key ends the typing.
+ui.watchName.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') ui.watchName.blur();
+});
+
+ui.exportLog.addEventListener('click', async () => {
+  if (Object.keys(log.readings).length === 0) return;
+  const said = await exportLog(log);
+  if (said) logMessage = said;
+  schedule();
+});
+
+ui.logDialogExport.addEventListener('click', async () => {
+  const shown = logOf(openKey);
+  if (!shown) return;
+  const said = await exportLog(shown);
+  ui.logDialogMessage.textContent = said;
+  ui.logDialogMessage.hidden = !said;
+});
+
+ui.logDialogDelete.addEventListener('click', () => {
+  const shown = logOf(openKey);
+  if (!shown || openKey === 'current' || !shown.started) return;
+  ui.deleteLogText.textContent = `The log of ${watchTitle(shown).replace(/^Unnamed watch$/, 'an unnamed watch')}, started ${dateTime(shown.started)}, is deleted from this device. This cannot be undone.`;
+  ui.deleteLogDialog.showModal();
+});
+
+ui.deleteLogConfirm.addEventListener('click', () => {
+  const key = openKey;
+  if (key === 'current') return;
+  const next = withoutLog(loadHistory(), key);
+  if (saveHistory(next)) history = next;
+  ui.logDialog.close();
   schedule();
 });
 
@@ -1417,6 +1637,8 @@ const repository = repositoryUrl(location);
 if (repository) /** @type {HTMLAnchorElement} */ ($('source-link')).href = repository;
 // The commit the site was built from, in the fine print, linked to it on GitHub; nothing when the
 // page is served some other way.
-showVersion(document, location);
+showVersion(document, location).then((commit) => {
+  appCommit = commit;
+});
 
 render();

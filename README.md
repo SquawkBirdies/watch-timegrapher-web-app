@@ -6,18 +6,20 @@ reading, amplitude (degrees), and draws a real-time trace.
 
 **Status: milestone 9 of 9, history, export and release, in progress since 3 December 2026;
 milestone 8 completed on 2 December.** Milestone 9's first step keeps each position's recording in
-the six-position log, to save as WAV files (see [Six positions](#six-positions)). The timegrapher
-listens to the phone's microphone. It can also be driven by a simulated watch, a Swiss lever or a
-co-axial, by two demo recordings or by a recording of your own. It measures continuously, or saves a
-reading for each of the six positions a watch is checked in. Milestone 8, amplitude and a beat error
-measured from the unlock, is completed: its six steps are in the code, and on 2 December its check
-passed on Lawrence's iPhone. Since the fourth, the screen shows both, for Swiss-lever and co-axial
-escapements alike, each with its uncertainty or with a dash and the reason; both first appear 15 s
-or more after the lock, and both start again when the beat error steps, as after an adjustment, at a
-sensitivity set in Settings. Since the fifth, the amplitude is followed over time in 10 s blocks by
-a slow filter, and the beat error still rests on up to a minute of beats. Since the sixth, the app
-tells a co-axial from a Swiss lever by the sounds inside the beats and asks whether to switch when
-they disagree with the setting. Neither reading has been compared with a timing machine.
+the six-position log, to save as WAV files; its second names each log for its watch, keeps finished
+logs in a History and exports a log as a CSV file (see [Six positions](#six-positions)). The
+timegrapher listens to the phone's microphone. It can also be driven by a simulated watch, a Swiss
+lever or a co-axial, by two demo recordings or by a recording of your own. It measures continuously,
+or saves a reading for each of the six positions a watch is checked in. Milestone 8, amplitude and a
+beat error measured from the unlock, is completed: its six steps are in the code, and on 2 December
+its check passed on Lawrence's iPhone. Since the fourth, the screen shows both, for Swiss-lever and
+co-axial escapements alike, each with its uncertainty or with a dash and the reason; both first
+appear 15 s or more after the lock, and both start again when the beat error steps, as after an
+adjustment, at a sensitivity set in Settings. Since the fifth, the amplitude is followed over time
+in 10 s blocks by a slow filter, and the beat error still rests on up to a minute of beats. Since
+the sixth, the app tells a co-axial from a Swiss lever by the sounds inside the beats and asks
+whether to switch when they disagree with the setting. Neither reading has been compared with a
+timing machine.
 
 Tested in Safari on an iPhone 17 Pro Max with iOS 27.2 (the audio diagnostic in milestone 4, the
 timegrapher replaying its three demo recordings of the time, all made with Voice Memos, in milestone
@@ -1696,8 +1698,43 @@ is uncertain by more than ±1 s/day is marked and left out of the average and th
 says so; its beat error and its amplitude still count. No uncertainty is given for the average: each
 position's ± is statistical only, and a watch's 20 s readings can move by more than that (from −0.2
 to +1.6 s/day over the minute of the Omega's Safari capture, each ±0.09), so a combined figure would
-look more precise than it is. One log is kept at a time, on the device; "Start new log" clears it
-after asking. A history of past logs and their export as a CSV file are milestone 9's next step.
+look more precise than it is.
+
+**The watch, History and export.** Since 3 December (milestone 9), a Watch field at the top of the
+card names the log's watch; it can be filled in or changed at any time and is kept with the log.
+"Start new log" asks first, then moves the log into History and starts an empty one, with an empty
+Watch field. History, a card below the log shown in Six positions, lists the current log first,
+outlined, then the finished logs, newest first by when each was started: each with its watch's name
+("Unnamed watch" without one), the date, how many positions it holds, and its average and spread, as
+the summary gives them. Tapping a log opens it as it was saved, its six rows and its summary, with
+Export CSV and, for a finished log, Delete, which asks first ("This cannot be undone."). The log and
+History are kept on the device, in the browser's storage for the site, and are still there after
+Safari is quit; a log is cleared only once History has been kept, and when the storage is full the
+log stays and a line under its buttons says so.
+
+Export CSV, beside Start new log and in an opened log, offers the log as one CSV file through the
+share sheet (on the iPhone, Save to Files or Numbers), or as a download on a computer without one,
+named for the watch and when the log was started:
+`timegrapher-omega-seamaster-300-20261203-093005.csv`. The file starts with a header (decided on 2
+December): the watch's name, when the log was started and exported, the time zone those times are
+in, and the app's version (its commit, "unknown" when served other than by GitHub Pages). Then comes
+a table with a row for each of the six positions: position, rate and its ±, beat error and its ±,
+amplitude and its ±, lift angle, window, beats, time saved, and notes; and a summary row with the
+average rate, largest beat error and median amplitude in their columns and the rest in its notes
+(the spread, the fastest and slowest positions, and any left out). Every number is rounded as the
+screen shows it, written plainly for a spreadsheet (−1.4 s/d on the screen is -1.4 in the file). The
+notes give what the screen's row says beyond the numbers: why a beat error or amplitude is missing,
+an irregular beat, an uncertain rate, the timestamps and cycles of a faint watch, and the source
+when it was not the microphone. A position not measured has an empty row saying so. The file is
+UTF-8 with a byte order mark, so that ± and ° read correctly, and its lines end in CRLF.
+
+Checked in Chrome on a computer at phone size, from a log put straight into the browser's storage
+(not a measurement): the Watch field named the log and its entry in History at once; Export CSV
+downloaded the file above, matching the rows and summary on the screen; Start new log moved it into
+History and cleared the field; an opened log showed its six rows and summary; Delete asked first,
+Cancel kept the log, and Delete removed it; a new page, as after quitting Safari, listed the same
+History; and Continuous hid it. With the share sheet stood in for, the file was handed to it within
+the tap. Not yet checked on the iPhone.
 
 **Recordings.** Since 3 December (milestone 9), a position saved from the microphone keeps its
 recording: the audio the Microphone panel would save at that moment, from Start (or the last
@@ -1795,6 +1832,10 @@ Known limits of the six-position log:
   since.
 - A watch's rate also changes with its state of wind and over time, so readings taken minutes
   apart differ for that reason too.
+- History has no limit of its own but the storage the browser gives the site, about 5 MB in Safari.
+  A full log takes about 2.4 kB, so about a thousand logs fit. Export is the way to keep a log
+  elsewhere.
+- A log in History cannot be renamed or changed, only exported or deleted.
 - The recordings take memory while they are held: about 11.5 MB a minute at 48 kHz, so six of a
   minute each hold about 69 MB, and six of 5 minutes, with "Keep for saving" at 5 minutes, about
   345 MB, which the iPhone may not allow a page.
@@ -1827,29 +1868,30 @@ microphone is interrupted (see [The
 screen](#the-screen-amplitude-beat-error-and-the-names-of-the-beats)). When the watch runs
 irregularly, a warning below them says by how much its beats wander from one to the next. Under a
 hairline in the same card, a graph draws the rate and the amplitude over the run (see [Rate and
-amplitude over the run](#rate-and-amplitude-over-the-run)). Below are the trace, one dot per beat in milliseconds ahead of an ideal clock with low-confidence beats dimmed
-and beats not yet named in grey; a signal meter with advice; and the averaged tick and tock, with a
-bar from each beat's unlock to its lock while an amplitude is shown. Under the meter a line of fine
-print gives the input level and the share of real time the analysis uses, how often the sounds
-inside the beats have been read and what the latest reading cost in computing and in time, with the
-pipeline's own word for the reason when a reading is held back. The source can be the microphone, a
-simulated watch whose rate, beat error, amplitude, beat variability and loudness can be changed
-while it runs, one of two demo recordings, or a recording chosen from the phone, replayed at real
-speed or faster. A switch above the readings chooses continuous measuring or the six-position log
-(see [Six positions](#six-positions)). Settings (beat rate, escapement, lift angle, mains frequency,
-averaging window, amplitude and beat error sensitivity, theme), the chosen microphone, the mode, the
-six-position log and whether the magnetism notice has been read are kept on the device. Reset to
-defaults, beside Done, sets the Settings dialog's own settings back as a first visit has them and
-applies them at once: a new beat rate or mains frequency restarts the measurement, and a demo or the
-simulator running with its own escapement and lift angle takes the dialog's, even where Reset leaves
-them as they were (decided on 28 November). The Omega demo or the simulator's co-axial is then
-measured as a Swiss lever at 52°, and shows "check the lift angle" for both readings within a few
-seconds; a run Reset starts again is measured with them too. Until then Reset applied only what it
-changed, so that on the iPhone a co-axial simulator run, with Settings already at Swiss lever, took
-52° and stayed co-axial. A stopped run still takes only what Reset changes, since its readings were
-made with its own. It asks no question first. The microphone, the mode and the log stay. The line
-under the readings gives the beat rate, the escapement and lift angle the readings are made with,
-and the rate's window: for example "21,600 vph · co-axial · lift 36° · 20 s window".
+amplitude over the run](#rate-and-amplitude-over-the-run)). Below are the trace, one dot per beat in
+milliseconds ahead of an ideal clock with low-confidence beats dimmed and beats not yet named in
+grey; a signal meter with advice; and the averaged tick and tock, with a bar from each beat's unlock
+to its lock while an amplitude is shown. Under the meter a line of fine print gives the input level
+and the share of real time the analysis uses, how often the sounds inside the beats have been read
+and what the latest reading cost in computing and in time, with the pipeline's own word for the
+reason when a reading is held back. The source can be the microphone, a simulated watch whose rate,
+beat error, amplitude, beat variability and loudness can be changed while it runs, one of two demo
+recordings, or a recording chosen from the phone, replayed at real speed or faster. A switch above
+the readings chooses continuous measuring or the six-position log (see [Six
+positions](#six-positions)). Settings (beat rate, escapement, lift angle, mains frequency, averaging
+window, amplitude and beat error sensitivity, theme), the chosen microphone, the mode, the
+six-position log, its History and whether the magnetism notice has been read are kept on the device.
+Reset to defaults, beside Done, sets the Settings dialog's own settings back as a first visit has
+them and applies them at once: a new beat rate or mains frequency restarts the measurement, and a
+demo or the simulator running with its own escapement and lift angle takes the dialog's, even where
+Reset leaves them as they were (decided on 28 November). The Omega demo or the simulator's co-axial
+is then measured as a Swiss lever at 52°, and shows "check the lift angle" for both readings within
+a few seconds; a run Reset starts again is measured with them too. Until then Reset applied only
+what it changed, so that on the iPhone a co-axial simulator run, with Settings already at Swiss
+lever, took 52° and stayed co-axial. A stopped run still takes only what Reset changes, since its
+readings were made with its own. It asks no question first. The microphone, the mode and the log
+stay. The line under the readings gives the beat rate, the escapement and lift angle the readings
+are made with, and the rate's window: for example "21,600 vph · co-axial · lift 36° · 20 s window".
 
 The two demo recordings are the ETA's and the Omega's Safari captures among the [test
 recordings](#test-recordings): what the phone's microphone gave Safari, so the sounds inside their
@@ -1865,7 +1907,8 @@ decided on 26 November. A demo is downloaded when it is first started, and its p
 in the dock under its name ("Downloading 2.8 of 23.0 MB"); meanwhile the rate and amplitude graph,
 the trace and the averaged beat say "Waiting for download", and the Signal card "Downloading the
 recording. Measuring starts once it has arrived." (decided on 3 December; until then each graph
-repeated the progress). Two limits follow from the captures' lengths:
+repeated the progress; checked on Lawrence's iPhone the same day). Two limits follow from the
+captures' lengths:
 
 - **The ETA's 30 s leave time for two readings.** A reading of the sounds inside the beats needs
   15 s of beats after the lock, which comes at 8 s: in Node the first comes 23.4 s in, 0.23 ms with
@@ -1988,7 +2031,8 @@ js/ui/theme.js         applies the theme chosen in the settings
 js/ui/positions.js     the six-position log: when a reading can be saved, what it keeps, and
                        the summary
 js/ui/position-icons.js  a drawing of each of the six positions
-js/store.js            settings and the six-position log, kept on the device
+js/ui/history.js       History of finished logs, and a log as a CSV file
+js/store.js            settings, the six-position log and its History, kept on the device
 tests/                 automated tests and the six recordings
 tools/                 command-line runners, the Python prototype kept for reference, and the
                        co-axial prototype (tools/prototype/coaxial/)

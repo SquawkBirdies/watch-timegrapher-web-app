@@ -225,6 +225,24 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; ma
 .summary .k { white-space: normal; }
 .summary .v { font-size: 22px; }
 #save-position { justify-self: start; }
+input[type="text"] {
+  font: 16px var(--font); padding: 9px 10px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); width: 100%;
+}
+.button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* History of logs */
+.log-history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.log-entry {
+  display: grid; gap: 2px; width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: transparent;
+}
+.log-entry strong { font-size: 15px; overflow-wrap: anywhere; }
+.log-entry span { font-size: 13px; color: var(--muted); }
+.log-entry[data-current] { border-color: var(--accent); }
+.log-rows .position-row { grid-template-columns: auto 1fr; cursor: default; }
+dialog .summary .v { font-size: 18px; }
+dialog .actions { flex-wrap: wrap; }
 
 footer { display: grid; gap: 6px; padding: 4px 4px 0; font-size: 13px; color: var(--muted); }
 
