@@ -187,6 +187,9 @@ let target = nextPosition(log);
  *   reading is saved once at most
  * @property {boolean} kept Keep was chosen on the escapement prompt, which then stays away for
  *   the rest of the run
+ * @property {{escapement: Escapement, liftAngle: number}|null} watch the escapement and lift angle
+ *   of the watch itself, known for a demo and for the Simulator, whatever the run is measured with;
+ *   null for the microphone and for a recording of the user's own
  */
 /** @type {Run|null} */
 let run = null;
@@ -318,7 +321,7 @@ async function start(fromSettings = false) {
       };
       simulator = own === 'coaxial' ? new BalanceStream(watch) : new WatchStream(watch);
       source = simulator;
-      next = newRun('simulator', 'Simulator', null, simulator.sampleRate, fromSettings ? settings.escapement : own, fromSettings ? settings.liftAngle : simulatorLift);
+      next = newRun('simulator', 'Simulator', null, simulator.sampleRate, fromSettings ? settings.escapement : own, fromSettings ? settings.liftAngle : simulatorLift, { escapement: own, liftAngle: simulatorLift });
       next.running = true;
     } else {
       simulator = null;
@@ -328,8 +331,11 @@ async function start(fromSettings = false) {
       /** @type {Escapement} */
       let escapement = settings.escapement;
       let liftAngle = settings.liftAngle;
+      /** @type {Run['watch']} */
+      let watch = null;
       if (kind === 'demo') {
         const demo = DEMOS.find((d) => d.id === demoId) || DEMOS[0];
+        watch = { escapement: demo.escapement, liftAngle: demo.liftAngle };
         // The demo watch's escapement and lift angle are known, whatever the settings for the
         // user's own watch, unless Reset to defaults is starting it again.
         if (!fromSettings) {
@@ -337,7 +343,7 @@ async function start(fromSettings = false) {
           liftAngle = demo.liftAngle;
         }
         loading = 'Downloading';
-        run = newRun('demo', demo.name, null, 48000, escapement, liftAngle);
+        run = newRun('demo', demo.name, null, 48000, escapement, liftAngle, watch);
         schedule();
         recording = await loadDemo(demo, id);
         name = demo.name;
@@ -352,7 +358,7 @@ async function start(fromSettings = false) {
       }
       if (id !== sessionId) return;
       source = new RecordingSource(recording);
-      next = newRun(kind, name, recording.duration, recording.sampleRate, escapement, liftAngle);
+      next = newRun(kind, name, recording.duration, recording.sampleRate, escapement, liftAngle, watch);
       next.running = true;
     }
   } catch (error) {
@@ -412,10 +418,11 @@ async function start(fromSettings = false) {
  * @param {number} sampleRate
  * @param {Escapement} escapement
  * @param {number} liftAngle degrees
+ * @param {Run['watch']} [watch] the watch's own escapement and lift angle, when known
  * @returns {Run}
  */
-function newRun(kind, name, duration, sampleRate, escapement, liftAngle) {
-  return { kind, name, duration, sampleRate, escapement, liftAngle, running: false, ended: false, finished: false, stopping: false, closing: false, changedAfter: false, fed: 0, posted: 0, answered: 0, offset: 0, interrupted: false, resumed: false, interruptions: 0, savedAs: null, kept: false };
+function newRun(kind, name, duration, sampleRate, escapement, liftAngle, watch = null) {
+  return { kind, name, duration, sampleRate, escapement, liftAngle, running: false, ended: false, finished: false, stopping: false, closing: false, changedAfter: false, fed: 0, posted: 0, answered: 0, offset: 0, interrupted: false, resumed: false, interruptions: 0, savedAs: null, kept: false, watch };
 }
 
 /**
@@ -714,7 +721,7 @@ function render() {
   // The escapement prompt, when two readings in a row suggest the other escapement. It stays
   // beside a stopped run's readings, so that a recording that ends soon after it can still be
   // answered.
-  shownPrompt = escapementPrompt(tracking ? r : null, fromSettings ? settings.escapement : escapement, !!(run && run.kept));
+  shownPrompt = escapementPrompt(tracking ? r : null, fromSettings ? settings.escapement : escapement, !!(run && run.kept), run ? run.watch : null);
   ui.escapementPrompt.hidden = shownPrompt === null;
   ui.escapementPromptText.textContent = shownPrompt ? shownPrompt.text : '';
   // The escapement and lift angle shown are those the readings were made with: a demo's own.
@@ -1285,10 +1292,11 @@ function useSettings(after, reset) {
 ui.settingsForm.addEventListener('change', () => applySettings(false));
 
 // Switch on the escapement prompt sets the escapement the sounds suggest and that kind's lift
-// angle together, 52 degrees for a Swiss lever and 36 for a co-axial. A demo or a Simulator run
-// has its own escapement and lift angle, which Switch changes, leaving Settings for the user's
-// own watch as they are; a microphone or file run is measured with Settings, so Switch changes
-// Settings (decided on 2 December 2026).
+// angle together, 52 degrees for a Swiss lever and 36 for a co-axial, or the watch's own lift
+// angle when it takes a demo or a Simulator run back to the watch's own escapement. A demo or a
+// Simulator run has its own escapement and lift angle, which Switch changes, leaving Settings for
+// the user's own watch as they are; a microphone or file run is measured with Settings, so Switch
+// changes Settings (decided on 2 December 2026).
 ui.escapementSwitch.addEventListener('click', () => {
   const prompt = shownPrompt;
   if (!prompt || !run) return;
