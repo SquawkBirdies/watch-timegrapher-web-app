@@ -641,3 +641,30 @@ test('in the pipeline, the stage\'s readings do not depend on how the audio is c
   // Without the stage a waveform event comes with each analysis only, and carries no marks.
   assert.ok(none.filter((e) => e.type === 'waveform').every((e) => e.type === 'waveform' && e.marks === null));
 });
+
+test('a slow watch\'s averaged beat is cut wide enough to hold both unlock-to-lock bars whole, the beat still in the middle, in 4 ms steps', () => {
+  // At 18,000 vph and 200 degrees, with the unlock and the lock 25 degrees either side of rest,
+  // the balance takes about 16 ms from one to the other: more than the usual 12 ms either side,
+  // as with Lawrence's Mitoma, whose bars ran off the left edge until 3 December 2026.
+  const w = synthesizeBalanceWatch(leverWatch({ bph: 18000, amplitude: 200, seconds: 40, seed: 7 }));
+  const pipeline = new Pipeline(w.sampleRate, 1, { bph: 18000, liftAngle: 50, sounds: { share: Infinity } });
+  /** @type {WaveformEvent[]} */
+  const waves = [];
+  const c = w.channels[0];
+  for (let i = 0; i < c.length; i += 4096) for (const e of pipeline.push([c.subarray(i, i + 4096)])) if (e.type === 'waveform') waves.push(e);
+  const marked = waves.filter((x) => x.marks !== null);
+  assert.ok(marked.length > 0, 'an amplitude was shown, with its marks');
+  for (const x of waves) {
+    const half = x.to * 1000;
+    assert.ok(Math.abs(x.from * 1000 + half) < 0.1, 'the beat in the middle');
+    if (!x.marks) {
+      assert.ok(Math.abs(half - 12) < 0.1, `no marks: 12 ms either side, not ${half.toFixed(2)}`);
+      continue;
+    }
+    const ends = x.marks.flatMap((m) => [m.unlockMs, m.lockMs]);
+    assert.ok(ends.every((ms) => ms >= x.from * 1000 && ms <= x.to * 1000), `marks ${ends.map((ms) => ms.toFixed(2))} inside ${half.toFixed(2)} ms`);
+    assert.ok(Math.abs(half / 4 - Math.round(half / 4)) < 0.05 && half <= 0.4 * 200 + 0.1, `${half.toFixed(2)} ms in 4 ms steps, at most 0.4 of a beat`);
+    assert.ok(x.marks.every((m) => m.lockMs - m.unlockMs > 14), 'a lift longer than the usual window holds');
+    assert.ok(half >= 16, `widened to ${half.toFixed(2)} ms`);
+  }
+});

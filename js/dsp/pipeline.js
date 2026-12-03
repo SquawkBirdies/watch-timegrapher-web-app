@@ -146,7 +146,8 @@ import { lineJump, lineDisagreement, JUMP_MS, JUMP_Z, JUMP_SPREAD_SECONDS, SETTL
  *   through a lock that carries on from one lost moments before.
  * @typedef {{type: 'waveform', t: number, rate: number, from: number, to: number, cycles: number, beats: AveragedBeat[], marks: [SoundMarks, SoundMarks]|null}} WaveformEvent
  *   The averaged tick and tock from the latest analysis. `rate` is the envelope sample rate;
- *   `from` and `to` are the window's ends in seconds relative to each beat's timestamp;
+ *   `from` and `to` are the window's ends in seconds relative to each beat's timestamp: 12 ms
+ *   either side, or, with marks, as far as holds them both, in 4 ms steps, at most 0.4 of a beat;
  *   `cycles` is the number of tick-tock cycles averaged. `marks`: for the tick and the tock,
  *   where the unlock and the lock start, when an amplitude is shown that rests on them.
  * @typedef {{unlockMs: number, lockMs: number}} SoundMarks
@@ -240,6 +241,14 @@ const POST_MS = 12;
 /** Window of the averaged beat sent to the interface, in milliseconds around the timestamp. */
 const WAVE_BEFORE_MS = 12;
 const WAVE_AFTER_MS = 12;
+/** How far the averaged beat's window reaches past the furthest unlock or lock it marks. */
+const WAVE_MARK_MARGIN_MS = 2;
+/** The window grows in steps of this many milliseconds, so that its scale does not shift with
+ *  every reading. */
+const WAVE_STEP_MS = 4;
+/** The window never reaches further either side than this share of a beat, where the
+ *  neighbouring beat would come in. */
+const WAVE_MAX_SHARE = 0.4;
 /** Timestamps of each beat type whose confidence makes up the signal reading. */
 const SIGNAL_BEATS = 8;
 /**
@@ -1244,8 +1253,17 @@ export class Pipeline {
   waveform() {
     const lock = /** @type {NonNullable<Pipeline['lock']>} */ (this.lock);
     const fe = this.fe;
-    const before = Math.round(WAVE_BEFORE_MS * 1e-3 * fe);
-    const after = Math.round(WAVE_AFTER_MS * 1e-3 * fe);
+    const marks = this.sounds ? this.sounds.marks(this.halfway()) : null;
+    // Wide enough to hold the unlock-to-lock bars whole, the beat still in the middle: a slow
+    // watch's lift lasts longer than the usual 12 ms either side, as the Mitoma's 12.6 and 13.7 ms
+    // showed on 3 December 2026, when its bars ran off the left edge.
+    let halfMs = Math.max(WAVE_BEFORE_MS, WAVE_AFTER_MS);
+    if (marks) {
+      for (const m of marks) for (const ms of [m.unlockMs, m.lockMs]) halfMs = Math.max(halfMs, Math.ceil((Math.abs(ms) + WAVE_MARK_MARGIN_MS) / WAVE_STEP_MS) * WAVE_STEP_MS);
+    }
+    halfMs = Math.min(halfMs, WAVE_MAX_SHARE * lock.nominalPeriod * 1000);
+    const before = Math.round((marks ? halfMs : WAVE_BEFORE_MS) * 1e-3 * fe);
+    const after = Math.round((marks ? halfMs : WAVE_AFTER_MS) * 1e-3 * fe);
     const nb = lock.template[0].length;
     /** @type {AveragedBeat[]} */
     const beats = [];
@@ -1258,7 +1276,6 @@ export class Pipeline {
       beats.push({ type: /** @type {0|1} */ (Math.abs((j + this.shift) % 2)), values });
     }
     beats.sort((a, b) => a.type - b.type);
-    const marks = this.sounds ? this.sounds.marks(this.halfway()) : null;
     return { type: 'waveform', t: this.toSeconds(this.count), rate: fe, from: -before / fe, to: after / fe, cycles: Math.max(0, Math.floor(lock.length / lock.period) - 1), beats, marks };
   }
 

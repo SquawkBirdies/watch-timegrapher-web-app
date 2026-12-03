@@ -781,7 +781,7 @@ function render() {
   ui.meter.setAttribute('aria-valuenow', level ? String(Math.round(level.fraction * 100)) : '0');
   ui.meterLabel.textContent = level ? level.level[0].toUpperCase() + level.level.slice(1) : '—';
   ui.signalZ.textContent = level ? `${level.z.toFixed(0)}× the noise spread` : '';
-  ui.guidance.textContent = problem || guidance(m, src);
+  ui.guidance.textContent = problem || guidance(m, { ...src, loading });
   const levels = [];
   if (src.running && inputPeak > 0) levels.push(`Input peak ${(20 * Math.log10(inputPeak)).toFixed(0).replace('-', '−')} dBFS`);
   if (load && load.audioSeconds > 1) levels.push(`analysis uses ${((100 * load.busySeconds) / load.audioSeconds).toFixed(0)}% of real time`);
@@ -793,7 +793,7 @@ function render() {
   const wave = tracking ? m.waveform : null;
   // The bars rest on the sounds the amplitude is followed by, so they go when the amplitude does.
   const marks = wave && sounds.amplitude !== '—' ? wave.marks : null;
-  waveView.set(wave && { ...wave, marks }, src.interrupted ? 'Interrupted' : src.running ? 'Shown once locked' : run && run.posted ? 'No lock' : 'Press Start', m.tick);
+  waveView.set(wave && { ...wave, marks }, loading || (src.interrupted ? 'Interrupted' : src.running ? 'Shown once locked' : run && run.posted ? 'No lock' : 'Press Start'), m.tick);
   setLegend(ui.waveLegend, wave && m.tick === null ? [['beat', 'tick and tock, not yet named']] : [['tick', 'tick'], ['tock', 'tock']]);
   const first = m.tick === null ? 0 : m.tick;
   ui.waveform.setAttribute(

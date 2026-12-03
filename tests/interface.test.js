@@ -845,3 +845,10 @@ test('the graph\'s scales hold most values with a margin but are never narrower 
   assert.equal(formatElapsed(192), '3 min 12 s');
   assert.equal(formatElapsed(3900), '1 h 05 min');
 });
+
+test('while a demo downloads or the microphone is opened, the advice says so rather than asking to press Start', () => {
+  const m = new Measurement();
+  assert.equal(guidance(m, { running: false, finished: false, loading: 'Downloading 2.8 of 23.0 MB' }), 'Downloading the recording. Measuring starts once it has arrived.');
+  assert.equal(guidance(m, { running: false, finished: false, loading: 'Waiting for the microphone' }), 'Waiting for the microphone. Measuring starts once it is ready.');
+  assert.equal(guidance(m, { running: false, finished: false, loading: '' }), 'Choose a source below and press Start.');
+});
