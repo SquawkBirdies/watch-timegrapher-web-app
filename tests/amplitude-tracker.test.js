@@ -91,6 +91,19 @@ test('one odd block is left out and the value comes back with the next block tha
   assert.deepEqual([twice.restarts, twice.gated], [0, 2]);
 });
 
+test('of the blocks left out, only the latest is kept, since the next is compared with it alone: an older one that a new block agrees with starts nothing', () => {
+  const track = new AmplitudeTracker();
+  const blocks = [270, 270, 270, 210, 330, 212, 212.5].map((a, k) => block(k, a));
+  const seen = after(track, blocks.slice(0, 6));
+  // 212 agrees with 210, two blocks back, but not with 330 before it, so it is left out too.
+  assert.ok(seen.slice(3).every((v) => v.amplitude === null && v.why === 'unsure'));
+  assert.deepEqual([track.restarts, track.gated], [0, 3]);
+  assert.equal(track.leftOut, blocks[5], 'the latest block left out, and none older');
+  const [next] = after(track, blocks.slice(6));
+  assert.ok(next.amplitude !== null && Math.abs(next.amplitude - 212.25) < 0.1, `${next.amplitude}`);
+  assert.deepEqual([track.restarts, track.gated, track.leftOut], [1, 3, null]);
+});
+
 test('a block with no measurement leaves a dash until one is measured, and so does a value no block has come for in 20 s', () => {
   const track = new AmplitudeTracker();
   const seen = after(track, [270, 270, null, 270].map((a, k) => block(k, a)));

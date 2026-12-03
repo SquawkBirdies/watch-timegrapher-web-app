@@ -1250,7 +1250,9 @@ export function* readBeatsSteps(beats, envelopeRate, timestampGapMs, bph, liftAn
     // from the same envelopes and with no resamples. The trend is not used for the readings
     // themselves: it smears a watch whose beats really scatter, by 0.12 ms with 0.3 ms of
     // jitter. The draws carry on from the reading's own, so one seed still gives one result.
-    const second = onTrend.why === null ? yield* readBeatsSteps(onTrend.beats, envelopeRate, onTrend.gapMs, bph, liftAngle, { resamples: 0, lineUp, draw }) : null;
+    // The sounds are paired by the same rules as in the reading checked, so that the two differ
+    // only in where the beats are placed.
+    const second = onTrend.why === null ? yield* readBeatsSteps(onTrend.beats, envelopeRate, onTrend.gapMs, bph, liftAngle, { resamples: 0, lineUp, draw, unequalLift: options.unequalLift }) : null;
     const resampledScatterMs = out.scatter.unlockGapMs;
     const resampledAmplitudeScatter = out.scatter.amplitude;
     if (second && second.unlockGapMs !== null && second.amplitude !== null) {
