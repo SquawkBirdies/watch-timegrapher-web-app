@@ -607,19 +607,23 @@ export const SWITCH_LIFT_ANGLE = { lever: 52, coaxial: 36 };
  * The prompt that asks whether to switch the escapement, when the sounds of two readings in a
  * row suggest the other one (milestone 8 step 6). The app never switches by itself. Keep
  * silences the prompt for the rest of the run; after Switch it can come again, should the
- * sounds then suggest the escapement switched from.
+ * sounds then suggest the escapement switched from. Switch sets that kind's lift angle, or the
+ * watch's own when the escapement suggested is the watch's own, as for the ETA demo at 50
+ * degrees (decided on 2 December 2026).
  * @param {ReadingsEvent|null} readings the latest
  * @param {import('../dsp/estimate.js').Escapement} escapement the escapement in force: the run's,
  *   or the one set in Settings once that was changed after the run ended
  * @param {boolean} kept Keep was chosen during this run
+ * @param {{escapement: import('../dsp/estimate.js').Escapement, liftAngle: number}|null} [watch]
+ *   the watch's own escapement and lift angle, known for a demo and for the Simulator
  * @returns {{escapement: import('../dsp/estimate.js').Escapement, liftAngle: number, text: string}|null}
  *   null when there is nothing to ask
  */
-export function escapementPrompt(readings, escapement, kept) {
+export function escapementPrompt(readings, escapement, kept, watch = null) {
   const suggested = readings && readings.sounds && readings.sounds.escapement ? readings.sounds.escapement.prompt : null;
   if (kept || suggested === null || suggested === escapement) return null;
   const name = (/** @type {import('../dsp/estimate.js').Escapement} */ e) => (e === 'coaxial' ? 'co-axial' : 'Swiss lever');
-  const liftAngle = SWITCH_LIFT_ANGLE[suggested];
+  const liftAngle = watch && watch.escapement === suggested ? watch.liftAngle : SWITCH_LIFT_ANGLE[suggested];
   return {
     escapement: suggested,
     liftAngle,

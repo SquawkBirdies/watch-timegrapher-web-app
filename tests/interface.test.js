@@ -216,7 +216,7 @@ test('a co-axial set with a Swiss lever\'s lift angle is told so, with the two a
   assert.ok((288 * 52) / 36 > 330);
 });
 
-test('the escapement prompt asks to switch when the sounds suggest the other escapement, with that kind\'s lift angle; Keep silences it, and it goes once the escapement suggested is the one in force', () => {
+test('the escapement prompt asks to switch when the sounds suggest the other escapement, with that kind\'s lift angle or the demo watch\'s own; Keep silences it, and it goes once the escapement suggested is the one in force', () => {
   /**
    * Readings whose sounds carry a prompt, or none.
    * @param {'lever'|'coaxial'|null} prompt
@@ -242,6 +242,16 @@ test('the escapement prompt asks to switch when the sounds suggest the other esc
   assert.equal(escapementPrompt(/** @type {any} */ ({ type: 'readings', sounds: null }), 'lever', false), null);
   // The page keeps its own copy of the lift angles that the pipeline reads again at.
   assert.deepEqual(SWITCH_LIFT_ANGLE, KIND_LIFT_ANGLE);
+  // Taking a demo or the Simulator back to the watch's own escapement sets its own lift angle,
+  // 50 degrees for the ETA demo; to the other escapement, that kind's.
+  const eta = { escapement: /** @type {const} */ ('lever'), liftAngle: 50 };
+  assert.deepEqual(escapementPrompt(readings('lever'), 'coaxial', false, eta), {
+    escapement: 'lever',
+    liftAngle: 50,
+    text: 'These beats sound like a Swiss lever escapement, and co-axial is set. Switch to Swiss lever with a lift angle of 50°?',
+  });
+  assert.equal(/** @type {NonNullable<ReturnType<typeof escapementPrompt>>} */ (escapementPrompt(readings('coaxial'), 'lever', false, eta)).liftAngle, 36);
+  assert.equal(/** @type {NonNullable<ReturnType<typeof escapementPrompt>>} */ (escapementPrompt(readings('lever'), 'coaxial', false, null)).liftAngle, 52);
 });
 
 test('the tick is named only by a difference more than three times its uncertainty: the longer gap after it on a lever, the longer time from unlock to lock on a co-axial', () => {

@@ -1337,13 +1337,15 @@ When two calls in a row agree, and differ from the escapement set, a prompt come
 readings: "These beats sound like a co-axial escapement, and Swiss lever is set. Switch to co-axial
 with a lift angle of 36°?", with Switch and Keep. Readings that make no call are passed over, and a
 call the other way starts the count again. The app never switches by itself. Switch sets the
-escapement and that kind's lift angle together, 52° or 36°: a demo or a Simulator run changes its
-own and leaves Settings as they are, a microphone or file run changes Settings. Keep silences the
-prompt for the rest of the run, and the next Start can bring it again. The prompt stays beside a
-stopped run's readings, so that a recording that ends soon after it can still be answered; it goes
-when the lock is lost, since the next lock may be another watch, and stays through a restart of the
-stretch after an adjustment (rule B), which does not change the escapement. The Signal card's fine
-print gives the latest call, as "escapement: co-axial, 2 in a row, ratio 1.67".
+escapement and that kind's lift angle together, 52° or 36°, or the watch's own when it takes a demo
+or a Simulator run back to the watch's own escapement, 50° for the ETA demo (decided on 2 December,
+after the iPhone check): a demo or a Simulator run changes its own and leaves Settings as they are,
+a microphone or file run changes Settings. Keep silences the prompt for the rest of the run, and the
+next Start can bring it again. The prompt stays beside a stopped run's readings, so that a recording
+that ends soon after it can still be answered; it goes when the lock is lost, since the next lock
+may be another watch, and stays through a restart of the stretch after an adjustment (rule B), which
+does not change the escapement. The Signal card's fine print gives the latest call, as "escapement:
+co-axial, 2 in a row, ratio 1.67".
 
 The rule first decided, on 21 November, used how much further apart the loudest sounds were than
 the unlocks and how far the two times from unlock to lock differed. On Lawrence's recordings since
@@ -1406,9 +1408,8 @@ Limits:
   its unlock.
 - **Co-axials whose sounds keep their times after the unlock** read 1.33 at 200° and say nothing.
   The Omega's impulses move with its lift: it read 1.74 to 1.93 at 233 to 245°.
-- **Switch to a Swiss lever sets 52°,** the app's default, also on the ETA demo, whose own is 50°.
-  After a run has stopped, Switch changes the lift angle the readings were made with, and the
-  amplitude shows a dash with "lift angle changed".
+- **After a run has stopped,** Switch changes the lift angle the readings were made with, and the
+  amplitude shows a dash with "lift angle changed", as a change in Settings after a run does.
 
 On Lawrence's iPhone on 2 December, before the guard: the ETA demo set to co-axial brought the
 prompt to switch to Swiss lever as it ended; the Omega demo set to Swiss lever at 52°, its readings
