@@ -3,6 +3,7 @@
 // to fail: the app then starts from the defaults each time, with an empty log.
 
 import { cleanLog, emptyLog } from './ui/positions.js';
+import { cleanHistory } from './ui/history.js';
 
 /** @typedef {import('./ui/positions.js').PositionLog} PositionLog */
 /**
@@ -127,6 +128,7 @@ export function settingsChange(before, after, run, reset = false) {
 
 export const SETTINGS_KEY = 'timegrapher.settings.v1';
 const LOG_KEY = 'timegrapher.positions.v1';
+const HISTORY_KEY = 'timegrapher.history.v1';
 
 /**
  * A lift angle as typed, if it is one: a number within LIFT_RANGE, to a tenth of a degree.
@@ -200,5 +202,29 @@ export function saveLog(log) {
     localStorage.setItem(LOG_KEY, JSON.stringify(log));
   } catch {
     // Storage unavailable: the log lasts until the page is closed.
+  }
+}
+
+/** @returns {PositionLog[]} the finished logs kept on the device, newest first */
+export function loadHistory() {
+  try {
+    const text = localStorage.getItem(HISTORY_KEY);
+    return cleanHistory(text ? JSON.parse(text) : []);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * @param {PositionLog[]} history
+ * @returns {boolean} false when it could not be kept, as when the device's storage for the site
+ *   is full, so that a log is not cleared before it is safe in History
+ */
+export function saveHistory(history) {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    return true;
+  } catch {
+    return false;
   }
 }

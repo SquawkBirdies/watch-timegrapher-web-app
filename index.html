@@ -78,6 +78,10 @@
 
   <section class="card" id="positions" aria-labelledby="positions-title" hidden>
     <div class="card-head"><h2 id="positions-title">Six positions</h2><span class="fine" id="positions-count"></span></div>
+    <div class="field watch-field">
+      <label for="watch-name">Watch</label>
+      <input type="text" id="watch-name" maxlength="80" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Name of the watch, for History">
+    </div>
     <div class="position-step">
       <span class="position-icon" id="position-step-icon"></span>
       <p class="guidance" id="position-step"></p>
@@ -98,9 +102,18 @@
       <p class="fine" id="recordings-info">Each position measured with the microphone keeps its recording, to save as a WAV file, until the page is reloaded.</p>
     </div>
     <div class="save-row">
-      <button type="button" class="secondary" id="new-log">Start new log</button>
+      <div class="button-row">
+        <button type="button" class="secondary" id="export-log" disabled>Export CSV</button>
+        <button type="button" class="secondary" id="new-log">Start new log</button>
+      </div>
       <p class="fine" id="log-info">The log is kept on this device.</p>
     </div>
+  </section>
+
+  <section class="card" id="log-history" aria-labelledby="log-history-title" hidden>
+    <div class="card-head"><h2 id="log-history-title">History</h2><span class="fine" id="log-history-count"></span></div>
+    <ul class="log-history-list" id="log-history-list"></ul>
+    <p class="fine" id="log-history-info">Start new log moves the current log here. Tap a log to see, export or delete it.</p>
   </section>
 
   <section class="card" aria-labelledby="trace-title">
@@ -265,10 +278,37 @@
 <dialog id="new-log-dialog" aria-labelledby="new-log-title">
   <form method="dialog">
     <h2 id="new-log-title">Start a new log?</h2>
-    <p id="new-log-text">The saved readings are cleared.</p>
+    <p id="new-log-text">This log moves to History.</p>
     <div class="actions">
       <button type="submit" class="secondary" value="cancel">Cancel</button>
-      <button type="submit" class="primary" value="clear" id="new-log-confirm">Clear</button>
+      <button type="submit" class="primary" value="new" id="new-log-confirm">Start new log</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="log-dialog" aria-labelledby="log-dialog-title">
+  <form method="dialog">
+    <h2 id="log-dialog-title" tabindex="-1">Unnamed watch</h2>
+    <p class="fine" id="log-dialog-info"></p>
+    <div class="position-list log-rows" id="log-dialog-rows"></div>
+    <div class="summary" id="log-dialog-summary" aria-label="Summary of the positions"></div>
+    <p class="fine" id="log-dialog-left-out" hidden></p>
+    <p class="fine" id="log-dialog-message" hidden></p>
+    <div class="actions">
+      <button type="button" class="secondary" id="log-dialog-delete">Delete</button>
+      <button type="button" class="secondary" id="log-dialog-export">Export CSV</button>
+      <button type="submit" class="primary" value="close">Close</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delete-log-dialog" aria-labelledby="delete-log-title">
+  <form method="dialog">
+    <h2 id="delete-log-title">Delete this log?</h2>
+    <p id="delete-log-text">It is deleted from this device. This cannot be undone.</p>
+    <div class="actions">
+      <button type="submit" class="secondary" value="cancel">Cancel</button>
+      <button type="submit" class="primary" value="delete" id="delete-log-confirm">Delete</button>
     </div>
   </form>
 </dialog>
