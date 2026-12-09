@@ -37,6 +37,11 @@ const SCENARIOS = {
   'coax-amp-step': { kind: 'coax', seconds: 180, changes: [{ at: 60, set: { amplitude: 215 } }] },
   'coax-amp-swing': { kind: 'coax', seconds: 180, swing: { deg: 15, period: 60 } },
   'coax-amp-swing10': { kind: 'coax', seconds: 180, swing: { deg: 10, period: 60 } },
+  // Long-memory test (8 December): eight minutes, with the change after five of them.
+  'coax-long-steady': { kind: 'coax', seconds: 480 },
+  'coax-long-be-step': { kind: 'coax', seconds: 480, changes: [{ at: 300, set: { beatOffsetMs: 1.0 } }] },
+  'coax-long-amp-step': { kind: 'coax', seconds: 480, changes: [{ at: 300, set: { amplitude: 215 } }] },
+  'coax-long-amp-swing': { kind: 'coax', seconds: 480, swing: { deg: 15, period: 60 } },
   // Second round (8 December): the lever's steps the other way and as a slow change, at other beat
   // rates, heard faintly, and with scattered beats.
   'lever-be-down': { kind: 'lever', seconds: 150, base: { beatOffsetMs: 1.0 }, changes: [{ at: 60, set: { beatOffsetMs: 0.4 } }] },
