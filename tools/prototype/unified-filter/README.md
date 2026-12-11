@@ -126,13 +126,9 @@ Other:
 | File | What it does |
 | --- | --- |
 | `wavinfo.py` | Prints a WAV file's chunks and format from its headers, to check that a recording holds nothing but the audio |
-| `tooth-count/` | Counts a wheel's teeth in a picture, to work out the periods of a going train. Python 3 with NumPy, SciPy, OpenCV and Pillow |
 
 `addnoise.py` needs NumPy and `shapeplot.py` NumPy and Matplotlib.
 
-In `tooth-count/`, `crop.py` and `unroll.py` enlarge a region and unroll a rim for a look;
-`teethcount.py` and `rimcount.py` count a wheel seen nearly face-on; `arcfit.py`, `arcfit2.py`
-and `arcfit3.py` count from a clear arc of a partly hidden wheel; `outline.py`, `sidepitch.py`
-and `wheelfit.py` try a tilted wheel against a plain background. A wheel seen nearly face-on and
-clear of its neighbours was counted all round. Tilted and half-hidden wheels were not counted
-firmly, and `wheelfit.py` could not tell 78 teeth from 80 on a wheel known to have 78.
+The scripts that counted the going train's teeth from pictures were in `tooth-count/` here. On
+10 December 2026 they were replaced by a cleaned-up set in `tools/tooth-counting/`, which has its
+own README.

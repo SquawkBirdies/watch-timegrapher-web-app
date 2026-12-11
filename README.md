@@ -2038,8 +2038,9 @@ js/ui/history.js       History of finished logs, and a log as a CSV file
 js/store.js            settings, the six-position log and its History, kept on the device
 tests/                 automated tests and the six recordings
 tools/                 command-line runners, the Python prototype kept for reference, the
-                       co-axial prototype (tools/prototype/coaxial/) and the scratch scripts
-                       of the unified-filter study (tools/prototype/unified-filter/)
+                       co-axial prototype (tools/prototype/coaxial/), the scratch scripts
+                       of the unified-filter study (tools/prototype/unified-filter/) and
+                       the tooth counters for a watch's going train (tools/tooth-counting/)
 ```
 
 The code is plain JavaScript modules with no build step and no runtime dependencies. The files
@@ -2074,7 +2075,7 @@ Written by Claude:
 
 - all the code in this repository: the JavaScript signal pipeline, the Kalman beat tracker, the
   synthetic watch generator, the interface, the tests and the command-line tools
-- the prototypes in `tools/prototype/`
+- the prototypes in `tools/prototype/` and the tooth counters in `tools/tooth-counting/`
 - this README, `CLAUDE.md` and the project's design plan
 - the choice of signal-processing methods, and the expected values the tests check against
 
