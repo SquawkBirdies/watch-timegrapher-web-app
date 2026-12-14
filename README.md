@@ -1614,6 +1614,19 @@ Known limits of the live microphone:
   Writing a 5-minute file took 0.14 s on a computer and has not been timed on the iPhone.
 - The microphone cannot wait for the analysis. If the analysis falls more than 8 s behind, the
   measurement stops with a message. The iPhone ran the pipeline 22.6 times faster than real time.
+- **The rate is only as right as the microphone's clock.** The app counts samples at the rate the
+  audio says it has, so an input whose own clock runs fast makes every watch read slow, by
+  0.0864 s/day for each part per million. On 13 December a RØDE USB-C microphone read Lawrence's
+  Omega, dial down near full wind, at −6.77 s/day over five minutes, and the iPhone's own
+  microphone six minutes later at +0.67 s/day (both read on a computer at 36°): 7.44 s/day apart,
+  86 ppm. Every 30 s of the RØDE's recording read −5.6 to −7.3 s/day against +0.5 to +1.1, with no
+  step in the timestamps, and the amplitude (285° to 289° against 287° to 289°) and the beat error
+  agreed, so its samples came about 48,004 a second by the iPhone's clock. Beat error and
+  amplitude are timings inside a beat and move by under a microsecond. The audio diagnostic
+  measures the input's clock against the phone's (below); the app does not correct for it. The
+  RØDE was also noisier above 8 kHz: the Omega's unlock stood 7 to 10 dB over its background
+  against 16 to 19 dB with the iPhone's microphone, and its beat error and amplitude were shown in
+  6 of 32 readings against 35 of 35.
 
 ## Rate and amplitude over the run
 
@@ -1961,6 +1974,23 @@ pipeline's load. The
 recording can be saved as a 32-bit float WAV file holding nothing but the audio. A speed test
 times the pipeline on 60 s of a simulated watch.
 
+Since 14 December the diagnostic also measures the audio's clock against the phone's: how many parts
+per million more samples a second the input brings than it says, and so how many seconds a day every
+rate reads low or high with it (`js/audio/clock.js`). It notes when each 4,096-sample chunk reaches
+the page, keeps the earliest of each 2 s of audio, since a busy page only ever delivers late, and
+fits a line through those; it shows the figure live from 10 s of audio, with its uncertainty, and
+the report gives it with the same measured from the audio context's output timestamps, which a busy
+page does not delay. On made-up arrivals from an input 86 ppm fast, each chunk 3 ms late or more at
+random and one in twenty by up to 200 ms, 24 runs of a minute read within 3.5 times their stated
+uncertainty, which was under ±15 ppm (±1.3 s/day); one run of five minutes read within ±0.7 ppm. In
+headless Chrome, with a recording played in as the microphone, both measures agreed with each other
+within their uncertainty of ±18 to ±65 ppm. Slowing the page's clock by 1,000 ppm moved the first by
++1,002 ppm, the output timestamps staying where they were, and slowing it by 86 ppm put the first
++52 ± 32 ppm above them. There the recording's own pace wandered between −241 and +231 ppm from one
+run to the next, which changes nothing in a recording's reading: only a microphone that samples at
+its own pace stretches the watch. How precise it is on the iPhone, and whether it sees the RØDE's 86
+ppm, is still to be checked there.
+
 ## Running the tests
 
 Requires Node 22 or later. There is nothing to install.
@@ -2016,6 +2046,7 @@ js/dsp/session.js      the pipeline plus a record of its computing time; the spe
 js/dsp/worker.js       runs a session in a background worker
 js/audio/capture.js    microphone choice, raw-audio request, interruptions
 js/audio/capture-worklet.js  audio-thread chunker
+js/audio/clock.js      the audio's speed against the phone's clock, for the audio diagnostic
 js/audio/live.js       the microphone as a source: interruptions, resuming, the audio kept for saving
 js/audio/ring.js       the most recent stretch of audio, in fixed memory
 js/audio/wav.js        WAV reader for recordings, writer for saved captures

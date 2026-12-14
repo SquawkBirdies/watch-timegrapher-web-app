@@ -1,8 +1,10 @@
 // The audio diagnostic page (diagnostic.html). Records the microphone, runs the pipeline on the
-// audio as it arrives, and builds a report that can be copied into a chat or bug report.
+// audio as it arrives, measures the audio's clock against the phone's, and builds a report that
+// can be copied into a chat or bug report.
 
 import { listMicrophones, openMicrophone } from './audio/capture.js';
 import { encodeWav } from './audio/wav.js';
+import { ClockCheck, STRETCH_SECONDS } from './audio/clock.js';
 import { offerFile } from './ui/save.js';
 import { Cascade, highpass, BUTTERWORTH4_Q } from './dsp/biquad.js';
 import { soundsReadout, soundsInWords, stageNote, beatName } from './ui/model.js';
@@ -31,6 +33,7 @@ const ui = {
   start: /** @type {HTMLButtonElement} */ ($('start')),
   stop: /** @type {HTMLButtonElement} */ ($('stop')),
   elapsed: $('elapsed'),
+  clock: $('clock'),
   peak: $('peak'),
   load: $('load'),
   meter: $('meter'),
@@ -79,6 +82,11 @@ const worker = new Worker(new URL('./dsp/worker.js', import.meta.url), { type: '
  *   beats' sounds it was working out when the recording ended, finished for the report
  * @property {import('./dsp/estimate.js').Escapement} escapement
  * @property {number} liftAngle degrees, as given when the recording started
+ * @property {ClockCheck} clock the audio's speed against the phone's clock, from when its chunks
+ *   arrive
+ * @property {ClockCheck|null} engineClock the same from the audio context's output timestamps,
+ *   when the browser gives them
+ * @property {number} clockShownAt performance.now() when the live figure was last updated
  */
 
 /** The lift angles the app's own settings allow, and the one it starts with. */
@@ -202,7 +210,11 @@ async function start() {
     closing: false,
     escapement: ui.escapement.value === 'coaxial' ? 'coaxial' : 'lever',
     liftAngle: liftAngle(),
+    clock: new ClockCheck(capture.context.sampleRate),
+    engineClock: typeof capture.context.getOutputTimestamp === 'function' ? new ClockCheck(capture.context.sampleRate) : null,
+    clockShownAt: 0,
   };
+  ui.clock.textContent = 'measuring…';
   recent = new Float32Array(Math.round(2 * run.sampleRate));
   recentAt = 0;
   // Ticks are clicks of a few kilohertz; below that, room noise and hum hide them.
@@ -222,6 +234,7 @@ async function start() {
 function onChunk(chunk) {
   const r = run;
   if (!r || r.stopped) return;
+  noteArrival(r, chunk);
   let channels = chunk.channels;
   if (r.channelCount === 0) {
     r.channelCount = channels.length;
@@ -259,11 +272,53 @@ function onChunk(chunk) {
   if (r.frames >= r.limitFrames) stop();
 }
 
+/**
+ * Note when a chunk arrived, for the audio's speed against the phone's clock, and show the
+ * figure once a second.
+ * @param {Run} r
+ * @param {import('./audio/capture.js').Chunk} chunk
+ */
+function noteArrival(r, chunk) {
+  const now = performance.now();
+  r.clock.add(chunk.startFrame + chunk.channels[0].length, now);
+  if (r.engineClock) {
+    // The audio context's own pairing of its clock with the phone's, which a busy page does not
+    // delay as it delays the chunks.
+    const stamp = r.capture.context.getOutputTimestamp();
+    if (stamp.contextTime && stamp.performanceTime) r.engineClock.add(stamp.contextTime * r.sampleRate, stamp.performanceTime);
+  }
+  if (now - r.clockShownAt < 1000) return;
+  r.clockShownAt = now;
+  const e = r.clock.estimate();
+  ui.clock.textContent = e ? `${signed(e.ppm, 0)} ± ${e.ppmSd.toFixed(0)} ppm` : 'measuring…';
+}
+
+/**
+ * The audio's speed against the phone's clock, in words for the report.
+ * @param {import('./audio/clock.js').ClockEstimate|null} e
+ * @param {number} sampleRate the rate the audio says it has
+ * @param {boolean} [stretches] say how the stretches were used
+ * @returns {string}
+ */
+function clockWords(e, sampleRate, stretches = true) {
+  if (!e) return 'not enough audio to tell';
+  const how = [`${e.stretches} used`];
+  if (e.lateStretches) how.push(`${e.lateStretches} left out as late`);
+  if (e.breaks) how.push(`the line started again ${e.breaks} time${e.breaks === 1 ? '' : 's'}`);
+  const effect = `${Math.abs(e.rateEffect).toFixed(2)} ± ${e.rateEffectSd.toFixed(2)} s/day ${e.rateEffect < 0 ? 'low' : 'high'}`;
+  return `${signed(e.ppm, 1)} ± ${e.ppmSd.toFixed(1)} ppm over ${e.seconds.toFixed(0)} s` +
+    (stretches ? `, from the earliest chunk of each ${STRETCH_SECONDS} s (${how.join(', ')})` : '') +
+    `: ${e.samplesPerSecond.toFixed(1)} samples a second where ${sampleRate} are stated, so rates read ${effect}`;
+}
+
 /** @param {string} what */
 function onChange(what) {
   const r = run;
   if (!r || r.stopped) return;
   if (what === 'audio running' || what === 'microphone unmuted') return;
+  // The audio's count and the phone's clock may part here.
+  r.clock.break();
+  if (r.engineClock) r.engineClock.break();
   r.interruptions.push({ t: r.frames / r.sampleRate, what });
   setStatus(`Audio problem: ${what}.`, 'problem');
 }
@@ -273,6 +328,10 @@ async function stop() {
   if (!r || r.stopped) return;
   r.stopped = true;
   r.wallEnd = performance.now();
+  r.clock.finish();
+  if (r.engineClock) r.engineClock.finish();
+  const e = r.clock.estimate();
+  ui.clock.textContent = e ? `${signed(e.ppm, 0)} ± ${e.ppmSd.toFixed(0)} ppm` : 'too short';
   ui.stop.disabled = true;
   await r.capture.stop();
   try {
@@ -426,6 +485,10 @@ function report() {
   const audio = r.frames / r.sampleRate;
   const wall = (r.wallEnd - r.wallStart) / 1000;
   lines.push(`Recorded: ${audio.toFixed(1)} s of audio in ${wall.toFixed(1)} s, ${r.channelCount} channel${r.channelCount === 1 ? '' : 's'}`);
+  // How fast the samples really came, by the phone's clock: an input whose own clock runs fast
+  // makes every rate read low by the same amount.
+  lines.push(`Audio clock against the phone's: ${clockWords(r.clock.estimate(), r.sampleRate)}`);
+  lines.push(`The same from the audio context's output timestamps: ${r.engineClock ? clockWords(r.engineClock.estimate(), r.sampleRate, false) : 'not given by this browser'}`);
   const rms = Math.sqrt(r.sumSquares / Math.max(1, r.frames * r.channelCount));
   lines.push(`Levels: peak ${fmtDb(dbfs(r.peak))}, average ${fmtDb(dbfs(rms))}, clipped samples ${r.clipped}`);
   lines.push(`Silent 128-sample blocks: ${r.silentBlocks} of ${r.blocks}`);
