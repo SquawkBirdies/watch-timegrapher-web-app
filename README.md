@@ -1988,8 +1988,22 @@ within their uncertainty of ±18 to ±65 ppm. Slowing the page's clock by 1,000 
 +1,002 ppm, the output timestamps staying where they were, and slowing it by 86 ppm put the first
 +52 ± 32 ppm above them. There the recording's own pace wandered between −241 and +231 ppm from one
 run to the next, which changes nothing in a recording's reading: only a microphone that samples at
-its own pace stretches the watch. How precise it is on the iPhone, and whether it sees the RØDE's 86
-ppm, is still to be checked there.
+its own pace stretches the watch. On Lawrence's iPhone on 14 December, with its own microphone, the
+Omega and 60 s, the two read +14.8 ± 1.3 and +16.3 ± 1.0 ppm: about ±1 ppm in a minute, but not the
+0 expected. Either the iPhone's audio runs 15 ppm fast, and every rate with its own microphone reads
+1.3 s/day low, or the page's clock runs 15 ppm slow. So the report also gives the audio, and the
+page's clock, against the phone's time of day, which iOS keeps in step with network time, and says
+when iOS set the time of day during the run (a step of more than 5 ms between chunks), starting
+those comparisons again there. If the page's clock reads about 15 ppm slow against the time of day,
+the audio is right; if it reads about 0, that settles it only if iOS steers the time of day's rate,
+and not if it merely sets it now and then. In headless Chrome the page's clock read −0.8 ± 0.4 ppm
+against the time of day over a minute, and the audio the same against either. On the iPhone, minutes
+after the built-in microphone's run, the RØDE (a VideoMic GO II) read +97.7 ± 1.5 and +98.4 ± 0.8
+ppm, so iOS runs the audio on the RØDE's own clock and the diagnostic sees it: 82.1 ± 1.3 ppm above
+the built-in microphone by the output timestamps (82.9 ± 2.0 by the chunks), or 7.1 s/day, where the
+watch itself read −6.30 s/day (± 0.12) with the RØDE and +1.12 (± 0.10) with the built-in
+microphone, 7.42 s/day or 86 ppm apart. What the time of day says on the iPhone is still to be
+checked there.
 
 ## Running the tests
 
