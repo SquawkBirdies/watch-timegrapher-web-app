@@ -7,6 +7,11 @@
 // The page notes when each chunk of audio arrives. Chunks arrive late by an amount that varies,
 // and only ever late, so each stretch of audio is judged by its earliest chunk, and a straight
 // line through those earliest arrivals gives the audio's speed against the phone's clock.
+//
+// The page reads two clocks: its own (performance.now()) and the time of day (Date.now()). On
+// 14 December the iPhone's own microphone read 15 ppm fast against the page's clock, which
+// leaves open which of the two is off; the time of day, which iOS keeps in step with network
+// time, can say, as long as iOS does not set it during the run.
 
 /** Seconds of audio in each stretch whose earliest chunk is kept. */
 export const STRETCH_SECONDS = 2;
@@ -225,4 +230,53 @@ function middle(values) {
 function robustSpread(values) {
   const c = middle(values);
   return 1.4826 * middle(values.map((v) => Math.abs(v - c)));
+}
+
+/**
+ * Milliseconds by which the time of day may stand off its recent course against the page's
+ * clock before it counts as set. Both are read to about a millisecond, so a reading stands off
+ * the median of the recent ones by little more than one; and over the 16 chunks that median
+ * covers, 1.4 s, even a 100 ppm difference in their rates comes to 0.14 ms. An unnoticed step
+ * smaller than this, in the middle of a minute, would tilt a comparison with the time of day by
+ * up to 1.5 times its size over the minute: 60 ppm for 2.5 ms.
+ */
+export const DAY_STEP_MS = 2.5;
+
+/** Recent readings whose median is the time of day's course. */
+const DAY_RECENT = 16;
+
+/**
+ * Watches the phone's time of day against the page's clock for the moments iOS sets it, as it
+ * may from the network during a run. A comparison with the time of day starts its line again
+ * at each, since a set time of day is no measure of how fast either clock runs.
+ */
+export class DaySteps {
+  constructor() {
+    /** @type {number[]} the time of day less the page's clock at recent chunks, in ms */
+    this.recent = [];
+    this.steps = 0;
+    /** the largest step seen, in ms */
+    this.largest = 0;
+  }
+
+  /**
+   * @param {number} pageMs the page's clock (performance.now()) when a chunk arrived
+   * @param {number} dayMs the time of day (Date.now()) then
+   * @returns {boolean} whether the time of day was set since the last chunk
+   */
+  note(pageMs, dayMs) {
+    const offset = dayMs - pageMs;
+    if (this.recent.length >= 4) {
+      const off = offset - middle(this.recent);
+      if (Math.abs(off) > DAY_STEP_MS) {
+        this.steps++;
+        this.largest = Math.max(this.largest, Math.abs(off));
+        this.recent = [offset];
+        return true;
+      }
+    }
+    this.recent.push(offset);
+    if (this.recent.length > DAY_RECENT) this.recent.shift();
+    return false;
+  }
 }

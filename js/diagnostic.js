@@ -4,7 +4,7 @@
 
 import { listMicrophones, openMicrophone } from './audio/capture.js';
 import { encodeWav } from './audio/wav.js';
-import { ClockCheck, STRETCH_SECONDS } from './audio/clock.js';
+import { ClockCheck, DaySteps, STRETCH_SECONDS } from './audio/clock.js';
 import { offerFile } from './ui/save.js';
 import { Cascade, highpass, BUTTERWORTH4_Q } from './dsp/biquad.js';
 import { soundsReadout, soundsInWords, stageNote, beatName } from './ui/model.js';
@@ -86,6 +86,11 @@ const worker = new Worker(new URL('./dsp/worker.js', import.meta.url), { type: '
  *   arrive
  * @property {ClockCheck|null} engineClock the same from the audio context's output timestamps,
  *   when the browser gives them
+ * @property {ClockCheck} dayClock the audio's speed against the phone's time of day, which iOS
+ *   keeps in step with network time
+ * @property {ClockCheck} pageClock the page's clock against the time of day, its seconds counted
+ *   as if they were audio
+ * @property {DaySteps} daySteps when the time of day was set during the run
  * @property {number} clockShownAt performance.now() when the live figure was last updated
  */
 
@@ -212,6 +217,9 @@ async function start() {
     liftAngle: liftAngle(),
     clock: new ClockCheck(capture.context.sampleRate),
     engineClock: typeof capture.context.getOutputTimestamp === 'function' ? new ClockCheck(capture.context.sampleRate) : null,
+    dayClock: new ClockCheck(capture.context.sampleRate),
+    pageClock: new ClockCheck(capture.context.sampleRate),
+    daySteps: new DaySteps(),
     clockShownAt: 0,
   };
   ui.clock.textContent = 'measuring…';
@@ -280,7 +288,16 @@ function onChunk(chunk) {
  */
 function noteArrival(r, chunk) {
   const now = performance.now();
-  r.clock.add(chunk.startFrame + chunk.channels[0].length, now);
+  const day = Date.now();
+  const endFrame = chunk.startFrame + chunk.channels[0].length;
+  r.clock.add(endFrame, now);
+  // The time of day says which of the audio and the page's clock is off, unless iOS sets it.
+  if (r.daySteps.note(now, day)) {
+    r.dayClock.break();
+    r.pageClock.break();
+  }
+  r.dayClock.add(endFrame, day);
+  r.pageClock.add((now / 1000) * r.sampleRate, day);
   if (r.engineClock) {
     // The audio context's own pairing of its clock with the phone's, which a busy page does not
     // delay as it delays the chunks.
@@ -311,6 +328,21 @@ function clockWords(e, sampleRate, stretches = true) {
     `: ${e.samplesPerSecond.toFixed(1)} samples a second where ${sampleRate} are stated, so rates read ${effect}`;
 }
 
+/**
+ * The page's clock against the time of day, in words for the report.
+ * @param {import('./audio/clock.js').ClockEstimate|null} e
+ * @param {DaySteps} steps
+ * @returns {string}
+ */
+function pageClockWords(e, steps) {
+  const set = steps.steps
+    ? `; the time of day was set ${steps.steps} time${steps.steps === 1 ? '' : 's'}, by up to ${steps.largest.toFixed(0)} ms, and each comparison with it started again there`
+    : '; the time of day was not set during the run';
+  if (!e) return `not enough time to tell${set}`;
+  const way = Math.abs(e.ppm) <= 2 * e.ppmSd ? 'no faster or slower that this can tell' : e.ppm > 0 ? 'fast' : 'slow';
+  return `${signed(e.ppm, 1)} ± ${e.ppmSd.toFixed(1)} ppm over ${e.seconds.toFixed(0)} s, ${way}${set}`;
+}
+
 /** @param {string} what */
 function onChange(what) {
   const r = run;
@@ -319,6 +351,7 @@ function onChange(what) {
   // The audio's count and the phone's clock may part here.
   r.clock.break();
   if (r.engineClock) r.engineClock.break();
+  r.dayClock.break();
   r.interruptions.push({ t: r.frames / r.sampleRate, what });
   setStatus(`Audio problem: ${what}.`, 'problem');
 }
@@ -330,6 +363,8 @@ async function stop() {
   r.wallEnd = performance.now();
   r.clock.finish();
   if (r.engineClock) r.engineClock.finish();
+  r.dayClock.finish();
+  r.pageClock.finish();
   const e = r.clock.estimate();
   ui.clock.textContent = e ? `${signed(e.ppm, 0)} ± ${e.ppmSd.toFixed(0)} ppm` : 'too short';
   ui.stop.disabled = true;
@@ -489,6 +524,8 @@ function report() {
   // makes every rate read low by the same amount.
   lines.push(`Audio clock against the phone's: ${clockWords(r.clock.estimate(), r.sampleRate)}`);
   lines.push(`The same from the audio context's output timestamps: ${r.engineClock ? clockWords(r.engineClock.estimate(), r.sampleRate, false) : 'not given by this browser'}`);
+  lines.push(`Audio clock against the time of day: ${clockWords(r.dayClock.estimate(), r.sampleRate)}`);
+  lines.push(`The page's clock against the time of day: ${pageClockWords(r.pageClock.estimate(), r.daySteps)}`);
   const rms = Math.sqrt(r.sumSquares / Math.max(1, r.frames * r.channelCount));
   lines.push(`Levels: peak ${fmtDb(dbfs(r.peak))}, average ${fmtDb(dbfs(rms))}, clipped samples ${r.clipped}`);
   lines.push(`Silent 128-sample blocks: ${r.silentBlocks} of ${r.blocks}`);
