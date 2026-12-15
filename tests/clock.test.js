@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ClockCheck, DAY_STEP_MS, DaySteps, MIN_STRETCHES, STRETCH_SECONDS } from '../js/audio/clock.js';
+import { ClockCheck, MIN_STRETCHES, STRETCH_SECONDS } from '../js/audio/clock.js';
 import { seededRandom } from '../js/dsp/mathutil.js';
 
 const RATE = 48000;
@@ -101,37 +101,4 @@ test('a pause in the audio while the phone keeps time starts the line again with
   for (let frames = 20 * RATE + CHUNK; frames <= 40 * RATE; frames += CHUNK) check.add(frames, 60000 + (1000 * frames) / RATE);
   const e = check.estimate();
   assert.ok(e && e.breaks === 1 && Math.abs(e.ppm) < 0.1, `${e?.ppm} with ${e?.breaks} breaks`);
-});
-
-test('the time of day set during a run, by 40 ms or by 3, is seen as a step, while two clocks 100 ppm apart and read to the millisecond are not', () => {
-  const steps = new DaySteps();
-  const random = seededRandom(3);
-  /** @type {number[]} */
-  const set = [];
-  let shift = 0;
-  for (let k = 0; k < 2000; k++) {
-    const page = 1000 + k * 85.333 + 2 * random();
-    if (k === 700) shift += 40;
-    if (k === 1500) shift -= 3;
-    const day = 1.7e12 + Math.floor(page * (1 + 100e-6) + shift + random());
-    if (steps.note(Math.floor(page * 1000) / 1000, day)) set.push(k);
-  }
-  assert.deepEqual(set, [700, 1500]);
-  assert.equal(steps.steps, 2);
-  assert.ok(steps.largest > 39 && steps.largest < 41, `${steps.largest}`);
-  assert.ok(DAY_STEP_MS < 3);
-});
-
-test('the page\'s clock read against the time of day as if it were audio gives how far the two run apart', () => {
-  // The page's clock 15 ppm slow against the time of day, both read to the millisecond, once
-  // for each chunk as it arrives.
-  const check = new ClockCheck(RATE);
-  const random = seededRandom(4);
-  for (let k = 1; k <= 700; k++) {
-    const day = k * 85.333 + 40 * random() * (random() < 0.05 ? 1 : 0.05);
-    const page = Math.floor(day * (1 - 15e-6) * 1000) / 1000;
-    check.add((page / 1000) * RATE, 1.7e12 + Math.floor(day));
-  }
-  const e = check.estimate();
-  assert.ok(e && Math.abs(e.ppm + 15) < 3 * e.ppmSd && e.ppmSd < 3, `${e?.ppm} ± ${e?.ppmSd}`);
 });

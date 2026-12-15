@@ -1991,19 +1991,19 @@ run to the next, which changes nothing in a recording's reading: only a micropho
 its own pace stretches the watch. On Lawrence's iPhone on 14 December, with its own microphone, the
 Omega and 60 s, the two read +14.8 ± 1.3 and +16.3 ± 1.0 ppm: about ±1 ppm in a minute, but not the
 0 expected. Either the iPhone's audio runs 15 ppm fast, and every rate with its own microphone reads
-1.3 s/day low, or the page's clock runs 15 ppm slow. So the report also gives the audio, and the
-page's clock, against the phone's time of day, which iOS keeps in step with network time, and says
-when iOS set the time of day during the run (a step of more than 5 ms between chunks), starting
-those comparisons again there. If the page's clock reads about 15 ppm slow against the time of day,
-the audio is right; if it reads about 0, that settles it only if iOS steers the time of day's rate,
-and not if it merely sets it now and then. In headless Chrome the page's clock read −0.8 ± 0.4 ppm
-against the time of day over a minute, and the audio the same against either. On the iPhone, minutes
-after the built-in microphone's run, the RØDE (a VideoMic GO II) read +97.7 ± 1.5 and +98.4 ± 0.8
-ppm, so iOS runs the audio on the RØDE's own clock and the diagnostic sees it: 82.1 ± 1.3 ppm above
-the built-in microphone by the output timestamps (82.9 ± 2.0 by the chunks), or 7.1 s/day, where the
-watch itself read −6.30 s/day (± 0.12) with the RØDE and +1.12 (± 0.10) with the built-in
-microphone, 7.42 s/day or 86 ppm apart. What the time of day says on the iPhone is still to be
-checked there.
+1.3 s/day low, or the page's clock runs 15 ppm slow. The diagnostic compares two clocks inside the
+phone, and cannot say which of them keeps true time. On the iPhone, minutes after the built-in
+microphone's run, the RØDE (a VideoMic GO II) read +97.7 ± 1.5 and +98.4 ± 0.8 ppm, so iOS runs the
+audio on the RØDE's own clock and the diagnostic sees it: 82.1 ± 1.3 ppm above the built-in
+microphone by the output timestamps (82.9 ± 2.0 by the chunks), or 7.1 s/day, where the watch itself
+read −6.30 s/day (± 0.12) with the RØDE and +1.12 (± 0.10) with the built-in microphone, 7.42 s/day
+or 86 ppm apart. Two more runs that evening read +14.8 and +18.5 ppm with the built-in microphone
+and +100.2 and +96.8 with the RØDE; the measures of one run differ by up to 3.7 ppm, more than their
+stated ±1 to ±1.5. With each run's rate moved by its own output-timestamp figure, the two
+microphones agreed within 0.3 and 0.7 s/day in the two pairs of runs, where uncorrected they were
+7.4 and 6.1 s/day apart. The phone's time of day was tried as a third clock (pull request 86) and
+taken out again: in Safari it ran in step with the page's clock (0.0 ± 0.0 ppm over a minute,
+twice), so it could not say which clock keeps true time.
 
 ## Running the tests
 
